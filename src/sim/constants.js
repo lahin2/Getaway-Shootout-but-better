@@ -58,4 +58,5 @@ export const BOT_SETTLE_SPEED = 5; // px/s; slower than this on the ground is la
 export const BOT_STUCK_TIME = 3; // without progress before trying another hop
 export const BOT_PROGRESS = 20; // px of new ground that counts as progress
 export const BOT_ITEM_DELAY = 0.3; // wait before using an item, and between uses
-export const BOT_PEA_RANGE = 400;
+export const BOT_PEA_RANGE = 400; // furthest ahead a rival is shot at
+export const BOT_PEA_HEIGHT = 40; // furthest above or below

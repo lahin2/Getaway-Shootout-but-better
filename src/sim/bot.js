@@ -1,7 +1,7 @@
 import {
   AIM_DEADZONE, FALL_DEPTH, BOT_HOLD_MIN, BOT_HOLD_MAX, BOT_HOLD_STEP, BOT_HOLD_FLOOR,
   BOT_HOLD_CEILING, BOT_HOLD_ERROR, BOT_LOOKAHEAD, BOT_SETTLE_SPEED, BOT_STUCK_TIME,
-  BOT_PROGRESS, BOT_ITEM_DELAY, BOT_PEA_RANGE,
+  BOT_PROGRESS, BOT_ITEM_DELAY, BOT_PEA_RANGE, BOT_PEA_HEIGHT,
 } from './constants.js';
 import { solidsAt, EPSILON } from './geometry.js';
 import { stepRacer } from './racer.js';
@@ -57,12 +57,13 @@ function wantsItem(bot, racer, race, dt) {
   return true;
 }
 
-// A rival within pea range on the side a pea would be fired.
+// A rival a pea could plausibly hit: in range on the side it would be fired, and near level.
 function rivalAhead(racer, racers) {
   const dir = Math.abs(racer.tilt) > AIM_DEADZONE ? Math.sign(racer.tilt) : racer.lastDir;
   return racers.some(other => {
     const ahead = (other.x - racer.x) * dir;
-    return other !== racer && other.respawn === 0 && ahead > 0 && ahead <= BOT_PEA_RANGE;
+    return other !== racer && other.respawn === 0 && ahead > 0 && ahead <= BOT_PEA_RANGE &&
+      Math.abs(other.y - racer.y) <= BOT_PEA_HEIGHT;
   });
 }
 

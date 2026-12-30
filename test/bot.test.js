@@ -166,17 +166,21 @@ for (const kind of ['pepperJet', 'jamJar']) {
   });
 }
 
-for (const [where, offset, tilt, fires] of [
-  ['ahead and in range', 390, 0, true],
-  ['ahead but out of range', 410, 0, false],
-  ['behind', -100, 0, false],
-  ['on the side it leans to', -100, -0.4, true],
+for (const [where, dx, dy, tilt, fires] of [
+  ['ahead and in range', 390, 0, 0, true],
+  ['ahead but out of range', 410, 0, 0, false],
+  ['behind', -100, 0, 0, false],
+  ['on the side it leans to', -100, 0, -0.4, true],
+  ['slightly above', 200, -40, 0, true],
+  ['slightly below', 200, 40, 0, true],
+  ['too far above', 200, -41, 0, false],
+  ['too far below', 200, 41, 0, false],
 ]) {
   test(`peas ${fires ? 'are fired at' : 'are saved from'} a rival ${where}`, () => {
     const race = holding('peaPopper', 3);
     const [r, ...rivals] = race.racers;
     rivals.forEach(o => { o.x = r.x + 3000; });
-    rivals[0].x = r.x + offset;
+    Object.assign(rivals[0], { x: r.x + dx, y: r.y + dy });
     const bot = createBot(1);
     let fired = false;
     for (let i = 0; i < 60; i++) {
@@ -186,6 +190,15 @@ for (const [where, offset, tilt, fires] of [
     assert.equal(fired, fires);
   });
 }
+
+test('peas are saved from a rival waiting to respawn', () => {
+  const race = holding('peaPopper', 3);
+  const [r, ...rivals] = race.racers;
+  rivals.forEach(o => { o.x = r.x + 3000; });
+  Object.assign(rivals[0], { x: r.x + 200, respawn: 0.5 });
+  const bot = createBot(1);
+  for (let i = 0; i < 60; i++) assert.equal(botInput(bot, r, race, () => 0.5, DT).use, false);
+});
 
 test('each pea is a separate press', () => {
   const race = holding('peaPopper', 3);
