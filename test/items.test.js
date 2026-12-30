@@ -164,6 +164,30 @@ test('peaPopper has 3 uses; a hit adds 350 px/s and 0.8 s stun', () => {
   assert.equal(a.item, null);
 });
 
+for (const grounded of [true, false]) {
+  test(`a pea hit ${grounded ? 'pops a grounded racer up' : 'only shoves an airborne racer sideways'}`, () => {
+    const race = racing();
+    const [a, b] = race.racers;
+    give(a, 'peaPopper', 3);
+    Object.assign(b, { x: 100, vy: 40, grounded });
+    items(race, { 0: use });
+    for (let i = 0; i < 20 && b.stun === 0; i++) items(race);
+    near(b.vx, 350);
+    assert.equal(b.vy, grounded ? -200 : 40);
+    assert.equal(b.grounded, false);
+  });
+}
+
+test('the pop carries a shoved racer past what friction would allow', () => {
+  const race = racing();
+  const [a, b] = race.racers;
+  give(a, 'peaPopper', 3);
+  b.x = 100;
+  run(race, DT, { 0: use });
+  run(race, 1);
+  assert.ok(b.x - 100 > 80, `slid ${b.x - 100}`);
+});
+
 test('peas ignore racers waiting to respawn', () => {
   const race = racing();
   const [a, b] = race.racers;
@@ -326,12 +350,12 @@ test('falling while stunned with an item respawns clean', () => {
   assert.deepEqual([r.respawn, r.stun, r.item, r.tilt, r.slippery], [0, 0, null, 0, false]);
 });
 
-for (const vx of [2000, -2000, 200]) {
-  test(`a landing at ${vx} px/s kicks tilt by at most 6 rad/s`, () => {
+for (const vx of [2000, -2000, 200, 595]) { // 595: about a full hop
+  test(`a landing at ${vx} px/s kicks tilt by at most 8 rad/s`, () => {
     const r = createRacer(0, 0, STAND - 1);
     Object.assign(r, { vx, vy: 200 });
     stepRacer(r, idle, [floor], DT);
     assert.ok(r.grounded);
-    near(r.tiltVel, Math.max(-6, Math.min(6, LANDING_WOBBLE * vx)));
+    near(r.tiltVel, Math.max(-8, Math.min(8, LANDING_WOBBLE * vx)));
   });
 }

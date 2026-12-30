@@ -19,7 +19,7 @@ export const SPRING_STIFFNESS = 120;
 export const SPRING_DAMPING = 9;
 // Tilt velocity (rad/s) added on landing, per px/s of horizontal speed.
 export const LANDING_WOBBLE = 0.012;
-export const MAX_LANDING_KICK = 6; // rad/s, however fast the landing
+export const MAX_LANDING_KICK = 8; // rad/s, however fast the landing
 // Exponential decay rate of horizontal speed while grounded.
 export const GROUND_FRICTION = 10;
 
@@ -37,6 +37,7 @@ export const PEA_SPEED = 900;
 export const PEA_RADIUS = 5;
 export const PEA_LIFE = 1;
 export const PEA_PUSH = 350;
+export const PEA_POP = 200; // lifts a grounded target, so friction cannot kill the shove
 // A lean smaller than this (rad) is leftover wobble and does not aim a shot.
 export const AIM_DEADZONE = 0.05;
 export const PUDDLE_WIDTH = 60;

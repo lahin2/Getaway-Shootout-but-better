@@ -1,6 +1,6 @@
 import {
   RADIUS, STUN_TIME, GROUND_NORMAL, SURFACE_TOLERANCE, CRATE_SIZE, CRATE_RESPAWN,
-  PEPPER_THRUST, PEA_USES, PEA_SPEED, PEA_RADIUS, PEA_LIFE, PEA_PUSH, AIM_DEADZONE,
+  PEPPER_THRUST, PEA_USES, PEA_SPEED, PEA_RADIUS, PEA_LIFE, PEA_PUSH, PEA_POP, AIM_DEADZONE,
   PUDDLE_WIDTH, PUDDLE_LIFE,
 } from './constants.js';
 import { closestPoint, solidsAt, EPSILON } from './geometry.js';
@@ -96,6 +96,10 @@ function flies(pea, racers, solids, dt) {
       Math.hypot(r.x - pea.x, r.y - pea.y) <= RADIUS + PEA_RADIUS);
     if (hit) {
       hit.vx += Math.sign(pea.vx) * PEA_PUSH;
+      if (hit.grounded) {
+        hit.vy = -PEA_POP;
+        hit.grounded = false;
+      }
       hit.stun = STUN_TIME;
       cancelCharge(hit);
       return false;
