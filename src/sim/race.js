@@ -14,6 +14,7 @@ export function createRace(level, scores = [0, 0, 0, 0]) {
   return {
     level, racers, items: createItemState(level),
     phase: 'countdown', time: 0, scores: [...scores], winner: null,
+    timedOut: false, // whether the time limit decided the round
   };
 }
 
@@ -68,6 +69,7 @@ function judge(race) {
     // A racer waiting to respawn competes from where it will return.
     const progress = r => (r.respawn > 0 ? respawnPoint(race.level, r).x : r.x);
     winner = race.racers.reduce((best, r) => (progress(r) > progress(best) ? r : best));
+    race.timedOut = true;
   }
   if (!winner) return;
   race.phase = 'roundOver';

@@ -1,6 +1,5 @@
+import { RADIUS } from './sim/constants.js';
 import { LEVELS } from './sim/levels.js';
-import { ROUND_LIMIT } from './sim/constants.js';
-import { EPSILON } from './sim/geometry.js';
 import { createRace } from './sim/race.js';
 import { VIEW, PALETTE, mix, pts, slab, place, paperPoly, drawPaper } from './render/paper.js';
 import { CAST } from './render/cast.js';
@@ -96,14 +95,20 @@ stage.phase = 'roundOver'; // no countdown
 const STAGE_VIEW = { x: YARD.width - VIEW.w, y: 0, zoom: 1 };
 const CREW = [0, 1, 2, 3];
 
-// Puts a racer on the stage at a view x, hopping in its own rhythm. y is the ground.
-function pose(id, x, ground, age, stun = 0) {
-  const beat = (age + id * 0.62) % 2.4;
-  const hop = beat < 0.5 ? beat / 0.5 : 0;
-  const charge = Math.max(0, beat - 1.9);
+// Puts a racer on the stage at a view x, standing on the ground.
+function stand(id, x, ground, more) {
   Object.assign(stage.racers[id], {
-    x: STAGE_VIEW.x + x, y: ground - 18 - 42 * Math.sin(Math.PI * hop), vy: -300 * Math.cos(Math.PI * hop) * (hop > 0),
-    grounded: hop === 0, charge, stun, lastDir: 1,
+    x: STAGE_VIEW.x + x, y: ground - RADIUS, vy: 0, grounded: true, charge: 0, stun: 0, lastDir: 1, ...more,
+  });
+}
+
+// The same, but hopping in its own rhythm.
+function hop(id, x, ground, age) {
+  const beat = (age + id * 0.62) % 2.4;
+  const flight = beat < 0.5 ? beat / 0.5 : 0;
+  const charge = Math.max(0, beat - 1.9);
+  stand(id, x, ground - 42 * Math.sin(Math.PI * flight), {
+    vy: -300 * Math.cos(Math.PI * flight) * (flight > 0), grounded: flight === 0, charge,
   });
 }
 
@@ -124,10 +129,10 @@ const LETTERS = [
 ];
 
 function drawTitle(ctx, { age }) {
-  pose(0, 566, 380, age);
-  pose(1, 712, 420, age);
-  pose(2, 768, 420, age);
-  pose(3, 826, 420, age);
+  hop(0, 566, 380, age);
+  hop(1, 712, 420, age);
+  hop(2, 768, 420, age);
+  hop(3, 826, 420, age);
   drawStage(ctx, age, CREW, 0, 0);
   for (const [letter, x, y, angle, color] of LETTERS) {
     drawLetter(ctx, letter, { x, y, size: 92, angle }, color, mix('#f3dfc0', soil, 0.04), 1.2);
@@ -211,7 +216,7 @@ function drawRoundResult(ctx, state) {
   drawRace(ctx, state);
   drawCard(ctx, MIDDLE, 310, 500, 300, paper, -0.01);
   drawWinner(ctx, state, 'WINS THE ROUND', MIDDLE, 338, 306);
-  if (state.race.time >= ROUND_LIMIT - EPSILON) {
+  if (state.race.timedOut) {
     drawText(ctx, 'OUT OF TIME, SO THE LEADER TAKES IT', MIDDLE, 372, 13, soil, paper);
   }
 }
@@ -223,13 +228,11 @@ function drawMatchResult(ctx, state) {
   let spot = 0;
   for (const { id } of stage.racers) {
     if (id === winner) continue;
-    pose(id, [566, 716, 790][spot], spot === 0 ? 380 : 420, 0.5 + id * 0.1, 1);
+    stand(id, [566, 716, 790][spot], spot === 0 ? 380 : 420, { stun: 1 });
     spot += 1;
   }
   const { balloon } = YARD;
-  Object.assign(stage.racers[winner], {
-    x: balloon.x + balloon.w / 2, y: balloon.y - rise + balloon.h / 2 - 22, vy: 0, grounded: true, charge: 0, stun: 0, lastDir: -1,
-  });
+  stand(winner, balloon.x + balloon.w / 2 - STAGE_VIEW.x, balloon.y - rise + balloon.h / 2 - 4, { lastDir: -1 });
   drawStage(ctx, age, match.cast, 0, rise);
   drawCard(ctx, 270, 176, 460, 212, paper, -0.02);
   drawWinner(ctx, state, 'WINS THE MATCH!', 270, 248, 212);

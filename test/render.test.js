@@ -5,10 +5,11 @@ import { CAST, drawRacer } from '../src/render/cast.js';
 import { cameraFor, drawScene, DRESSING, LOOKS } from '../src/render/scene.js';
 import { choicesFor, drawScreen } from '../src/screens.js';
 import { createMatch } from '../src/match.js';
-import { createRace } from '../src/sim/race.js';
+import { drawText } from '../src/render/lettering.js';
+import { createRace, stepRace } from '../src/sim/race.js';
 import { createRacer } from '../src/sim/racer.js';
 import { LEVELS } from '../src/sim/levels.js';
-import { RADIUS, ROUND_LIMIT } from '../src/sim/constants.js';
+import { DT, RADIUS, ROUND_LIMIT } from '../src/sim/constants.js';
 
 const VIEW_W = 960;
 const VIEW_H = 540;
@@ -350,21 +351,91 @@ test('every solid and mover of every level has a look', () => {
   }
 });
 
-test('every screen draws, for every winner', () => {
+// Whether `text` was written anywhere in the shapes, at this size.
+function shows(shapes, text, size) {
+  const ctx = stubContext();
+  drawText(ctx, text, 0, 0, size, SOIL, PAPER);
+  const letters = ctx.shapes;
+  return shapes.some((_, start) => {
+    const dx = shapes[start].points[0].x - letters[0].points[0].x;
+    const dy = shapes[start].points[0].y - letters[0].points[0].y;
+    return letters.every((letter, i) => {
+      const shape = shapes[start + i];
+      return shape?.color === letter.color && shape.points.length === letter.points.length &&
+        letter.points.every((p, k) =>
+          Math.abs(p.x + dx - shape.points[k].x) < 1e-6 && Math.abs(p.y + dy - shape.points[k].y) < 1e-6);
+    });
+  });
+}
+
+const OUT_OF_TIME = 'OUT OF TIME, SO THE LEADER TAKES IT';
+const NAMES = ['TILDA', 'ROOK', 'DILL', 'SPUD'];
+
+// Draws a screen as main.js would, for players who picked Rook and Spud.
+function drawnScreen(screen, race, more = {}) {
+  const state = {
+    screen, age: 1, selected: 0, players: 2, picks: [1], winner: race.winner,
+    match: createMatch([1, 3], () => 0.5), race, camera: cameraFor(race, [0, 1]), ...more,
+  };
+  const ctx = stubContext();
+  drawScreen(ctx, state); // throws on a letter with no shape
+  assert.equal(ctx.depth(), 0);
+  return { state, shapes: ctx.shapes };
+}
+
+test('every screen draws, and the results name the winner and a time-limit win', () => {
   for (const screen of ['title', 'pick', 'race', 'pause', 'roundResult', 'matchResult']) {
     for (let winner = 0; winner < 4; winner++) {
-      const race = Object.assign(createRace(LEVELS[0]), { phase: 'roundOver', time: ROUND_LIMIT });
-      const state = {
-        screen, age: 1, selected: 0, players: 2, picks: [1], winner,
-        match: createMatch([1, 3], () => 0.5), race, camera: cameraFor(race, [0, 1]),
-      };
-      const ctx = stubContext();
-      drawScreen(ctx, state); // throws on a letter with no shape
-      assert.equal(ctx.depth(), 0);
-      for (const c of choicesFor(state)) {
-        assert.ok(c.x >= 0 && c.x + c.w <= VIEW_W && c.y >= 0 && c.y + c.h <= VIEW_H);
-        assert.equal(c.taken, c.id === 'pick' && c.cast === 1);
+      for (const timedOut of [false, true]) {
+        const race = Object.assign(createRace(LEVELS[0]), { phase: 'roundOver', time: 20, winner, timedOut });
+        const { state, shapes } = drawnScreen(screen, race);
+        for (const c of choicesFor(state)) {
+          assert.ok(c.x >= 0 && c.x + c.w <= VIEW_W && c.y >= 0 && c.y + c.h <= VIEW_H);
+          assert.equal(c.taken, c.id === 'pick' && c.cast === 1);
+        }
+        const named = ending => NAMES.filter(name => shows(shapes, `${name} ${ending}`, 26));
+        const champion = [NAMES[state.match.cast[winner]]];
+        assert.deepEqual(named('WINS THE ROUND'), screen === 'roundResult' ? champion : []);
+        assert.deepEqual(named('WINS THE MATCH!'), screen === 'matchResult' ? champion : []);
+        assert.equal(shows(shapes, OUT_OF_TIME, 13), screen === 'roundResult' && timedOut, screen);
       }
+    }
+  }
+});
+
+// Steps a race to its end, then for a long stay on the result screen.
+function playedOut(race) {
+  const inputs = race.racers.map(() => ({ left: false, right: false, use: false }));
+  while (race.phase !== 'roundOver') stepRace(race, inputs, DT);
+  for (let i = 0; i < (ROUND_LIMIT + 5) / DT; i++) stepRace(race, inputs, DT);
+  assert.ok(race.time > ROUND_LIMIT);
+  return drawnScreen('roundResult', race).shapes;
+}
+
+test('a balloon win is never put down to time, however long the result stays up', () => {
+  const race = createRace(LEVELS[0]);
+  const { x, y } = race.level.balloon;
+  Object.assign(race.racers[2], { x, y });
+  const shapes = playedOut(race);
+  assert.equal(race.winner, 2);
+  assert.ok(!shows(shapes, OUT_OF_TIME, 13));
+});
+
+test('a win at the time limit says so', () => {
+  assert.ok(shows(playedOut(createRace(LEVELS[0])), OUT_OF_TIME, 13));
+});
+
+test('the losers stand on the ground on the match result', () => {
+  for (let winner = 0; winner < 4; winner++) {
+    for (const age of [0, 0.3, 1, 4]) {
+      const race = Object.assign(createRace(LEVELS[0]), { phase: 'roundOver', winner });
+      const { state, shapes } = drawnScreen('matchResult', race, { age });
+      const losers = state.match.cast.filter((_, id) => id !== winner);
+      losers.forEach((cast, spot) => {
+        const feet = Math.max(...shapes.filter(s => s.color === CAST[cast].root).map(s => bounds(s).bottom));
+        const ground = spot === 0 ? 380 : 420; // the first is on the crate, the rest on the grass
+        assert.ok(Math.abs(feet - ground) <= 1, `${CAST[cast].name}: ${feet}`);
+      });
     }
   }
 });

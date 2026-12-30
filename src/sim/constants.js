@@ -47,6 +47,8 @@ export const SLIPPERY_FRICTION = 1; // replaces GROUND_FRICTION in a puddle
 export const SURFACE_TOLERANCE = 4;
 
 // Bots. Holds and times are in seconds.
+export const SKILL_MIN = 0.5; // the bots in a match are spread over this range
+export const SKILL_MAX = 0.9;
 export const BOT_HOLD_MIN = 0.1; // holds tried when planning a hop
 export const BOT_HOLD_MAX = 0.6;
 export const BOT_HOLD_STEP = 0.05;

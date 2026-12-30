@@ -1,9 +1,7 @@
+import { SKILL_MIN, SKILL_MAX } from './sim/constants.js';
 import { LEVELS } from './sim/levels.js';
 import { createRace, matchWinner } from './sim/race.js';
 import { CAST } from './render/cast.js';
-
-const SKILL_MIN = 0.5;
-const SKILL_MAX = 0.9;
 
 // Every level with its spawn points rotated by 0 to 3 places. Made once, because
 // the renderer keeps the artwork it cuts for each level object.

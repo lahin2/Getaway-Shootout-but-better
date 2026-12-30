@@ -3,6 +3,7 @@ import { stepRace } from './sim/race.js';
 import { createBot, botInput } from './sim/bot.js';
 import { VIEW } from './render/paper.js';
 import { cameraFor } from './render/scene.js';
+import { canvasSize } from './canvas.js';
 import { createKeyboard, hasModifier } from './input.js';
 import { createClock } from './loop.js';
 import { createMatch, startRound, finishRound } from './match.js';
@@ -12,7 +13,11 @@ const CAMERA_SPEED = 7; // how quickly the view catches up, per second
 
 const canvas = document.querySelector('#game');
 const ctx = canvas.getContext('2d');
-const keyboard = createKeyboard(window, () => { if (state.screen === 'race') pause(); });
+const keyboard = createKeyboard(
+  window,
+  () => { if (state.screen === 'race') pause(); },
+  () => { if (state.screen === 'race') cancelCharges(); },
+);
 
 const state = {
   screen: 'title', age: 0, selected: 0,
@@ -29,8 +34,13 @@ function show(screen) {
   state.selected = Math.max(0, choicesFor(state).findIndex(choice => !choice.taken));
 }
 
-function pause() {
+// Without this, a key that is no longer held would launch its hop.
+function cancelCharges() {
   for (const id of state.match.humans) cancelCharge(state.race.racers[id]);
+}
+
+function pause() {
+  cancelCharges();
   show('pause');
 }
 
@@ -153,16 +163,14 @@ function followRacers(elapsed) {
   camera.zoom = 1 / (1 / camera.zoom + (1 / target.zoom - 1 / camera.zoom) * t);
 }
 
-// Fits the canvas to the window, one canvas pixel to one screen pixel.
 function fitCanvas() {
-  const scale = Math.min(window.innerWidth / VIEW.w, window.innerHeight / VIEW.h);
-  const width = Math.round(VIEW.w * scale * window.devicePixelRatio);
-  const height = Math.round(VIEW.h * scale * window.devicePixelRatio);
-  if (canvas.width === width && canvas.height === height) return;
-  canvas.width = width;
-  canvas.height = height;
-  canvas.style.width = `${VIEW.w * scale}px`;
-  canvas.style.height = `${VIEW.h * scale}px`;
+  const size = canvasSize(window.innerWidth, window.innerHeight, window.devicePixelRatio);
+  // Browser zoom can change the size on the page alone, so this does not depend on the pixels.
+  canvas.style.width = `${size.cssWidth}px`;
+  canvas.style.height = `${size.cssHeight}px`;
+  if (canvas.width === size.width && canvas.height === size.height) return; // setting them clears it
+  canvas.width = size.width;
+  canvas.height = size.height;
 }
 
 let last = performance.now();
