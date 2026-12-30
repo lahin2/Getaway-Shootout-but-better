@@ -64,7 +64,7 @@ function spaced(w, gap, draw) {
   return Array.from({ length: count }, (_, i) => draw(w / count * i, w / count, i)).flat();
 }
 
-const LOOKS = {
+export const LOOKS = {
   counter: (x, y, w, h) => [
     [slab(x + 6, y + 10, w - 12, h - 10), wood],
     ...spaced(w - 12, 130, (dx, step) => [
@@ -158,7 +158,7 @@ const LOOKS = {
 };
 
 // The look of every solid, then every mover, in the order the level lists them.
-const DRESSING = {
+export const DRESSING = {
   countertop: {
     solids: ['counter', 'shelf', 'shelf', 'block', 'pan', 'pan', 'counter', 'shelf', 'shelf', 'pan', 'counter'],
     movers: [],
@@ -278,13 +278,13 @@ export function drawScene(ctx, race, camera, humanIds, castByRacer = [0, 1, 2, 3
   for (const crate of items.crates) {
     if (crate.timer === 0) drawPieces(ctx, PARCEL, view, crate.x, crate.y);
   }
+  for (const puddle of items.puddles) {
+    if (seen(puddle)) drawPuddle(ctx, puddle, movers);
+  }
   // Humans go in front, so a bot never hides one.
   const racing = race.racers.filter(r => r.respawn === 0 && seen(r))
     .sort((a, b) => humanIds.includes(a.id) - humanIds.includes(b.id));
   for (const r of racing) drawRacer(ctx, r, castByRacer[r.id]);
-  for (const puddle of items.puddles) {
-    if (seen(puddle)) drawPuddle(ctx, puddle, movers);
-  }
   for (const r of racing) {
     if (!r.item) continue;
     const bob = 3 * Math.sin(race.time * 4 + r.id);

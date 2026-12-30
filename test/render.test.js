@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { paperPoly, drawPaper } from '../src/render/paper.js';
 import { CAST, drawRacer } from '../src/render/cast.js';
-import { cameraFor, drawScene } from '../src/render/scene.js';
+import { cameraFor, drawScene, DRESSING, LOOKS } from '../src/render/scene.js';
 import { createRace } from '../src/sim/race.js';
 import { createRacer } from '../src/sim/racer.js';
 import { LEVELS } from '../src/sim/levels.js';
@@ -11,6 +11,12 @@ import { RADIUS } from '../src/sim/constants.js';
 const VIEW_W = 960;
 const VIEW_H = 540;
 const MARGIN = 80;
+const JAM = '#c2374f';
+const PAPER = '#f6ead2';
+const LEAF = '#5c9b5a';
+const MUSTARD = '#e9ac3a';
+const SKY = '#a9d6d2';
+const SOIL = '#3b2a2f';
 
 // A context that records every filled polygon in the coordinates of the view.
 function stubContext() {
@@ -44,7 +50,6 @@ const draw = (race, humans = [0], cast) => {
   drawScene(ctx, race, cameraFor(race, humans), humans, cast);
   return ctx.shapes;
 };
-const colours = shapes => new Set(shapes.map(s => s.color));
 const raceWith = (places, level = LEVELS[0]) => {
   const race = createRace(level);
   places.forEach((p, i) => Object.assign(race.racers[i], p));
@@ -217,11 +222,114 @@ test('drawScene skips world objects outside the camera', () => {
 });
 
 test('a human left behind gets an edge arrow in their colour', () => {
-  const together = raceWith([{ x: 2500, y: 370 }, { x: 2450, y: 370 }]);
-  const apart = raceWith([{ x: 2900, y: 370 }, { x: 100, y: 420 }]);
-  const atEdge = race => draw(race, [0, 1]).filter(s =>
-    s.color === '#a9d6d2' && s.points.length < 8 && s.points.some(p => p.x < 20 && p.y > 100));
-  assert.equal(atEdge(together).length, 0);
-  assert.equal(atEdge(apart).length, 1);
-  assert.ok(colours(draw(apart, [0, 1])).has('#a9d6d2'));
+  const together = [{ x: 2500, y: 370 }, { x: 2450, y: 370 }];
+  const ahead = { x: 2900, y: 370 };
+  const behind = { x: 100, y: 420 };
+  // The arrow is the only small polygon that points off the left side, below the score cards.
+  const arrows = places => draw(raceWith(places), [0, 1])
+    .filter(s => [MUSTARD, SKY].includes(s.color) && s.points.length < 8 &&
+      s.points.some(p => p.x < 20 && p.y > 100))
+    .map(s => s.color);
+  assert.deepEqual(arrows(together), []);
+  assert.deepEqual(arrows([ahead, behind]), [SKY]);
+  assert.deepEqual(arrows([behind, ahead]), [MUSTARD]);
+});
+
+const bounds = ({ points }) => {
+  const xs = points.map(p => p.x);
+  const ys = points.map(p => p.y);
+  return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+};
+const inside = (shape, { left, right, top, bottom }) => {
+  const b = bounds(shape);
+  return b.left >= left && b.right <= right && b.top >= top && b.bottom <= bottom;
+};
+
+test('the countdown shows 3, 2, 1, then GO! for a moment', () => {
+  const race = createRace(LEVELS[0]);
+  const middle = { left: 330, right: 630, top: 100, bottom: 280 };
+  const sign = (phase, time) => {
+    const shapes = draw(Object.assign(race, { phase, time })).filter(s => inside(s, middle));
+    const card = shapes.findIndex(s => [JAM, LEAF].includes(s.color) && bounds(s).right - bounds(s).left > 130);
+    if (card === -1) return null;
+    return { color: shapes[card].color, letters: shapes.slice(card).filter(s => s.color === PAPER).map(s => s.points) };
+  };
+  const [three, two, one] = [0.5, 1.5, 2.5].map(time => sign('countdown', time));
+  for (const { color, letters } of [three, two, one]) {
+    assert.equal(color, JAM);
+    assert.equal(letters.length, 1);
+  }
+  assert.notDeepEqual(three, two);
+  assert.notDeepEqual(two, one);
+  assert.equal(sign('racing', 0.1).color, LEAF);
+  assert.ok(sign('racing', 0.1).letters.length >= 3);
+  assert.equal(sign('racing', 2), null);
+});
+
+test('score cards show a pip for every round won', () => {
+  const cards = { left: 0, right: VIEW_W, top: 20, bottom: 48 };
+  const won = scores => draw(createRace(LEVELS[0], scores), [])
+    .filter(s => s.color === MUSTARD && s.points.length === 9 && inside(s, cards)).length;
+  assert.equal(won([0, 0, 0, 0]), 0);
+  assert.equal(won([0, 1, 0, 0]), 1);
+  assert.equal(won([2, 1, 0, 3]), 6);
+});
+
+test('a pea popper shows the peas it has left, on the card and beside the racer', () => {
+  for (const uses of [3, 2, 1]) {
+    const race = createRace(LEVELS[0]);
+    race.racers[0].item = { kind: 'peaPopper', uses };
+    assert.equal(draw(race).filter(s => s.color === '#cfe48c').length, 2 * uses);
+  }
+});
+
+test('every human has a marker over their head, and bots have none', () => {
+  const race = raceWith([{ x: 700, y: 382 }, { x: 900, y: 332 }, { x: 500, y: 422 }, { x: 300, y: 422 }]);
+  const markers = humans => {
+    const camera = cameraFor(race, humans);
+    return draw(race, humans)
+      .filter(s => [MUSTARD, SKY].includes(s.color) && s.points.length === 7)
+      .map(s => ({
+        color: s.color,
+        over: race.racers.findIndex(r => {
+          const p = onScreen(camera, r);
+          return bounds(s).left < p.x && bounds(s).right > p.x && bounds(s).bottom < p.y;
+        }),
+      }));
+  };
+  assert.deepEqual(markers([]), []);
+  assert.deepEqual(markers([2]), [{ color: MUSTARD, over: 2 }]);
+  assert.deepEqual(markers([1, 0]), [{ color: MUSTARD, over: 1 }, { color: SKY, over: 0 }]);
+});
+
+test('a stunned racer has spirals for eyes', () => {
+  const spirals = stun => {
+    const ctx = stubContext();
+    drawRacer(ctx, { ...createRacer(0, 100, 200), stun }, 0);
+    return ctx.shapes.filter(s => s.color === SOIL && s.points.length > 30).length;
+  };
+  assert.equal(spirals(0), 0);
+  assert.equal(spirals(0.5), 2);
+});
+
+test('puddles are drawn behind racers', () => {
+  const race = raceWith([{ x: 200, y: 422 }]);
+  race.phase = 'racing';
+  race.time = 5;
+  race.items.puddles.push({ x: 170, y: 440, w: 60, time: 5, mover: null, dx: 0 });
+  const shapes = draw(race, []);
+  const puddle = shapes.findIndex(s => s.color === JAM && s.points.length === 14);
+  const body = shapes.findIndex(s => s.color === CAST[0].body);
+  assert.ok(puddle !== -1 && body !== -1);
+  assert.ok(puddle < body);
+});
+
+test('every solid and mover of every level has a look', () => {
+  for (const level of LEVELS) {
+    for (const kind of ['solids', 'movers']) {
+      const looks = DRESSING[level.id][kind];
+      assert.equal(looks.length, level[kind].length, `${level.id} ${kind}`);
+      for (const look of looks) assert.equal(typeof LOOKS[look], 'function', look);
+    }
+  }
 });

@@ -12,12 +12,13 @@ const START = -400;
 const BUILDERS = { countertop: kitchen, greenhouse, windmill: yard };
 const DEPTHS = { far: 0.2, near: 0.45 }; // speed relative to the play layer
 
-// Lays out a repeating motif: draw(x, i) returns [points, colour] pairs.
+// Lays out a repeating motif: draw(x, i) returns [points, colour] pairs, or a third value
+// to give one shape its own lift.
 function repeat(end, spacing, seed, lift, draw) {
   const pieces = [];
   for (let x = START, i = 0; x < end; x += spacing, i++) {
-    draw(x, i).forEach(([points, color], k) => {
-      pieces.push(piece(points, color, seed + i * 50 + k, { jitter: 2.5, lift }));
+    draw(x, i).forEach(([points, color, own = lift], k) => {
+      pieces.push(piece(points, color, seed + i * 50 + k, { jitter: 2.5, lift: own }));
     });
   }
   return pieces;
@@ -42,8 +43,8 @@ function kitchen(end) {
   ];
   const near = [
     ...repeat(end, 480, 3000, 0.7, x => [
-      // A rail of hanging tools.
-      [slab(x, 96, 330, 8), wash(soil, 0.25)],
+      // A rail of hanging tools. Rail and shelf are faint and flat, so neither looks solid.
+      [slab(x, 97, 330, 5), wash(soil, 0.1), 0],
       [slab(x + 40, 100, 7, 80), wash(soil, 0.28)],
       [blob(x + 43, 196, 22, 20), wash(soil, 0.28)],
       [slab(x + 120, 100, 8, 70), wash(mustard, 0.4)],
@@ -58,7 +59,7 @@ function kitchen(end) {
       [slab(x + 120, 273, 48, 13), wash(soil, 0.25)],
       [at(x + 250, 332, [[-34, 0], [-42, -28], [-26, -52], [26, -52], [40, -30], [66, -50], [72, -44], [44, -8], [34, 0]]), wash(sky, 0.7)],
       [blob(x + 250, 276, 9, 7, 8), wash(jam, 0.35)],
-      [slab(x + 20, 332, 330, 10), wash(soil, 0.2)],
+      [slab(x + 40, 332, 290, 6), wash(soil, 0.08), 0],
     ]),
     // Cupboards under it.
     ...repeat(end, 200, 5000, 0.5, x => [
@@ -108,8 +109,9 @@ function greenhouse(end) {
       }
       return [[slab(x + 59, top, 6, 480 - top), wash(soil, 0.35)], ...leaves];
     }),
-    ...repeat(end, 170, 12000, 0.5, x => [
-      [slab(x - 2, 478, 174, FLOOR - 478), wash(mix(soil, mustard, 0.45), 0.3)],
+    // Pale, rounded beds: a level edge here would look like ground.
+    ...repeat(end, 170, 12000, 0, (x, i) => [
+      [blob(x + 62, 700, 170, i % 2 ? 232 : 246, 18), wash(leaf, 0.26)],
     ]),
   ];
   return { wall, far, near };
