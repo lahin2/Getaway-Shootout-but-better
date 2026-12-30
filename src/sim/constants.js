@@ -45,3 +45,17 @@ export const PUDDLE_LIFE = 6;
 export const SLIPPERY_FRICTION = 1; // replaces GROUND_FRICTION in a puddle
 // How far (px) a racer's feet may sit from a surface and still count as on it.
 export const SURFACE_TOLERANCE = 4;
+
+// Bots. Holds and times are in seconds.
+export const BOT_HOLD_MIN = 0.1; // holds tried when planning a hop
+export const BOT_HOLD_MAX = 0.6;
+export const BOT_HOLD_STEP = 0.05;
+export const BOT_HOLD_FLOOR = 0.05; // limits on a hold once skill error is added
+export const BOT_HOLD_CEILING = 0.68;
+export const BOT_HOLD_ERROR = 0.2; // spread of the hold error at skill 0
+export const BOT_LOOKAHEAD = 4; // how long a hop is predicted for
+export const BOT_SETTLE_SPEED = 5; // px/s; slower than this on the ground is landed
+export const BOT_STUCK_TIME = 3; // without progress before trying another hop
+export const BOT_PROGRESS = 20; // px of new ground that counts as progress
+export const BOT_ITEM_DELAY = 0.3; // wait before using an item, and between uses
+export const BOT_PEA_RANGE = 400;

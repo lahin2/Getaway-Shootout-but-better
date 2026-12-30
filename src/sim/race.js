@@ -76,7 +76,7 @@ function judge(race) {
   race.racers.forEach(cancelCharge); // or the idle input would release them as hops
 }
 
-function touches(r, box) {
+export function touches(r, box) {
   const p = closestPoint(r.x, r.y, box);
   return Math.hypot(r.x - p.x, r.y - p.y) <= RADIUS;
 }

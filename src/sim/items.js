@@ -134,7 +134,7 @@ function dropJam(race, r, solids) {
   return true;
 }
 
-function slipsOn(r, puddle) {
+export function slipsOn(r, puddle) {
   return r.respawn === 0 && r.grounded && r.x >= puddle.x && r.x <= puddle.x + puddle.w &&
     Math.abs(r.y + RADIUS - puddle.y) <= SURFACE_TOLERANCE;
 }

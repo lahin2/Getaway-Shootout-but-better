@@ -1,0 +1,227 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DT, RADIUS, COUNTDOWN, ROUND_LIMIT } from '../src/sim/constants.js';
+import { LEVELS } from '../src/sim/levels.js';
+import { createRace, stepRace } from '../src/sim/race.js';
+import { createBot, botInput } from '../src/sim/bot.js';
+
+const idle = { left: false, right: false, use: false };
+const TOP = 400;
+const floor = { x: -2000, y: TOP, w: 8000, h: 40 };
+const flat = (extra = {}) => ({
+  width: 6000, height: 540, solids: [floor], movers: [], checkpoints: [], crates: [],
+  spawns: [0, 400, 800, 1200].map(x => ({ x, y: TOP - RADIUS })),
+  balloon: { x: 5000, y: 0, w: 60, h: 90 },
+  ...extra,
+});
+
+function seeded(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), a | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Runs a race with one bot per entry of `skills` (null is an idle racer).
+function play(level, skills, seed, seconds, watch = () => {}) {
+  const rng = seeded(seed);
+  const race = createRace(level);
+  const bots = skills.map(skill => (skill === null ? null : createBot(skill)));
+  for (let i = 0; i < Math.round((COUNTDOWN + seconds) / DT) && race.phase !== 'roundOver'; i++) {
+    const inputs = race.racers.map((r, id) => (bots[id] ? botInput(bots[id], r, race, rng, DT) : idle));
+    stepRace(race, inputs, DT, rng);
+    watch(race, inputs);
+  }
+  return race;
+}
+
+const racing = (level = flat()) => {
+  const race = createRace(level);
+  for (let i = 0; i < Math.round(COUNTDOWN / DT); i++) stepRace(race, [idle, idle, idle, idle], DT);
+  return race;
+};
+// Steps a race in which only racer 0 is a bot; returns its input.
+const drive = (race, bot, rng = () => 0.5) => {
+  const input = botInput(bot, race.racers[0], race, rng, DT);
+  stepRace(race, [input, idle, idle, idle], DT, rng);
+  return input;
+};
+const driveUntil = (race, bot, done, seconds = 3) => {
+  for (let i = 0; i < Math.round(seconds / DT); i++) {
+    const input = drive(race, bot);
+    if (done(input)) return input;
+  }
+  assert.fail('condition never reached');
+};
+
+// The bot must reach the balloon itself; winning on progress at the time limit does not count.
+const finishes = (level, skill, seed) => {
+  const race = play(level, [skill, null, null, null], seed, ROUND_LIMIT + 1);
+  assert.equal(race.phase, 'roundOver');
+  assert.equal(race.winner, 0);
+  assert.ok(race.time < ROUND_LIMIT - DT, `${level.name} seed ${seed} took ${race.time}`);
+};
+
+test('a skilled bot finishes every level in 90 seconds', () => {
+  for (const level of LEVELS) finishes(level, 1, 1);
+});
+
+for (const level of LEVELS) {
+  test(`a skill 0.5 bot finishes ${level.name} in 90 seconds for several seeds`, () => {
+    for (let seed = 1; seed <= 10; seed++) finishes(level, 0.5, seed);
+  });
+}
+
+test('same seed gives the same race', () => {
+  for (const level of LEVELS) {
+    const runs = [0, 1].map(() => play(level, [0.5, 0.6, 0.7, 0.9], 7, 20));
+    assert.ok(runs[0].racers[0].x > level.spawns[0].x);
+    assert.deepEqual(runs[0].racers, runs[1].racers);
+  }
+});
+
+test('bots release within 0.7 seconds', () => {
+  for (const level of LEVELS) {
+    for (const rng of [() => 0, () => 0.999999]) {
+      const race = createRace(level);
+      const bot = createBot(0);
+      let held = 0, longest = 0;
+      for (let i = 0; i < Math.round((COUNTDOWN + 30) / DT); i++) {
+        const input = botInput(bot, race.racers[0], race, rng, DT);
+        stepRace(race, [input, idle, idle, idle], DT, rng);
+        assert.ok(!(input.left && input.right));
+        held = input.left || input.right ? held + 1 : 0;
+        longest = Math.max(longest, held);
+      }
+      assert.ok(longest > 0 && longest * DT <= 0.7, `held ${longest * DT}`);
+    }
+  }
+});
+
+test('planning does not change the race', () => {
+  for (const level of LEVELS) {
+    const race = racing(level);
+    Object.assign(race.racers[0], { item: { kind: 'jamJar', uses: 1 } });
+    const before = structuredClone(race);
+    const input = botInput(createBot(1), race.racers[0], race, () => 0.5, DT);
+    assert.ok(input.left || input.right);
+    assert.deepEqual(race, before);
+  }
+});
+
+for (const [name, spoil] of [
+  ['countdown', race => { race.phase = 'countdown'; }],
+  ['a finished round', race => { race.phase = 'roundOver'; }],
+  ['stun', race => { race.racers[0].stun = 0.5; }],
+  ['respawn', race => { race.racers[0].respawn = 0.5; }],
+]) {
+  test(`a bot is idle during ${name}`, () => {
+    const race = racing();
+    const bot = createBot(1);
+    driveUntil(race, bot, input => input.right);
+    race.racers[0].item = { kind: 'jamJar', uses: 1 };
+    spoil(race);
+    for (let i = 0; i < 60; i++) {
+      assert.deepEqual(botInput(bot, race.racers[0], race, () => 0.5, DT), idle);
+    }
+  });
+}
+
+test('a cancelled charge drops the plan and releases the key', () => {
+  const race = racing();
+  const bot = createBot(1);
+  driveUntil(race, bot, () => race.racers[0].charge > 0.3);
+  Object.assign(race.racers[0], { charge: 0, chargeDir: 0 });
+  assert.deepEqual(drive(race, bot), idle);
+  driveUntil(race, bot, input => input.right);
+});
+
+const holding = (kind, uses = 1) => {
+  const race = racing();
+  race.racers[0].item = { kind, uses };
+  return race;
+};
+const pressTimes = (race, seconds) => {
+  const bot = createBot(1);
+  const presses = [];
+  let last = false;
+  for (let i = 0; i < Math.round(seconds / DT); i++) {
+    const { use } = drive(race, bot);
+    assert.ok(!(use && last), 'use was not released');
+    if (use) presses.push((i + 1) * DT);
+    last = use;
+  }
+  return presses;
+};
+
+for (const kind of ['pepperJet', 'jamJar']) {
+  test(`a bot uses a ${kind} within half a second`, () => {
+    const race = holding(kind);
+    const [first] = pressTimes(race, 1);
+    assert.ok(first <= 0.5, `${first}`);
+    assert.equal(race.racers[0].item, null);
+  });
+}
+
+for (const [where, offset, tilt, fires] of [
+  ['ahead and in range', 390, 0, true],
+  ['ahead but out of range', 410, 0, false],
+  ['behind', -100, 0, false],
+  ['on the side it leans to', -100, -0.4, true],
+]) {
+  test(`peas ${fires ? 'are fired at' : 'are saved from'} a rival ${where}`, () => {
+    const race = holding('peaPopper', 3);
+    const [r, ...rivals] = race.racers;
+    rivals.forEach(o => { o.x = r.x + 3000; });
+    rivals[0].x = r.x + offset;
+    const bot = createBot(1);
+    let fired = false;
+    for (let i = 0; i < 60; i++) {
+      r.tilt = tilt;
+      fired ||= botInput(bot, r, race, () => 0.5, DT).use;
+    }
+    assert.equal(fired, fires);
+  });
+}
+
+test('each pea is a separate press', () => {
+  const race = holding('peaPopper', 3);
+  const [r, rival] = race.racers;
+  const bot = createBot(1);
+  let presses = 0, last = false;
+  for (let i = 0; i < 120; i++) {
+    rival.x = r.x + 300;
+    const { use } = drive(race, bot);
+    assert.ok(!(use && last), 'use was not released');
+    presses += use;
+    last = use;
+  }
+  assert.equal(presses, 3);
+  assert.equal(r.item, null);
+});
+
+test('a bot making no progress tries a different hop', () => {
+  // A wall far too tall to climb: the furthest landing is always against it.
+  const wall = { x: 300, y: TOP - 400, w: 40, h: 400 };
+  let furthest = 0, retreat = 0;
+  play(flat({ solids: [floor, wall] }), [1, null, null, null], 3, 20, race => {
+    furthest = Math.max(furthest, race.racers[0].x);
+    retreat = Math.max(retreat, furthest - race.racers[0].x);
+  });
+  assert.ok(furthest > 300 - RADIUS - 5, `${furthest}`);
+  assert.ok(retreat > 40, `only fell back ${retreat}`);
+});
+
+test('a bot allows for sliding through a puddle after landing', () => {
+  const race = racing(flat({ solids: [{ x: 0, y: TOP, w: 700, h: 40 }], spawns: flat().spawns.map(p => ({ ...p, x: 60 })) }));
+  const [r] = race.racers;
+  race.items.puddles.push({ x: 150, y: TOP, w: 550, time: 60, mover: null, dx: 0 });
+  const bot = createBot(1);
+  driveUntil(race, bot, () => !r.grounded);
+  for (let i = 0; i < Math.round(1.5 / DT); i++) stepRace(race, [idle, idle, idle, idle], DT);
+  assert.equal(r.respawn, 0, 'slid off the end');
+  assert.ok(r.grounded && r.x > 100, `${r.x}`);
+});
