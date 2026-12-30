@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import { paperPoly, drawPaper } from '../src/render/paper.js';
 import { CAST, drawRacer } from '../src/render/cast.js';
 import { cameraFor, drawScene, DRESSING, LOOKS } from '../src/render/scene.js';
+import { choicesFor, drawScreen } from '../src/screens.js';
+import { createMatch } from '../src/match.js';
 import { createRace } from '../src/sim/race.js';
 import { createRacer } from '../src/sim/racer.js';
 import { LEVELS } from '../src/sim/levels.js';
-import { RADIUS } from '../src/sim/constants.js';
+import { RADIUS, ROUND_LIMIT } from '../src/sim/constants.js';
 
 const VIEW_W = 960;
 const VIEW_H = 540;
@@ -266,6 +268,20 @@ test('the countdown shows 3, 2, 1, then GO! for a moment', () => {
   assert.equal(sign('racing', 2), null);
 });
 
+test('a clock counts down the last 15 seconds of a round', () => {
+  const race = createRace(LEVELS[0]);
+  const digits = (left, phase = 'racing') => {
+    Object.assign(race, { phase, time: ROUND_LIMIT - left });
+    const area = { left: 420, right: 540, top: 62, bottom: 130 };
+    return draw(race).filter(s => s.color === SOIL && inside(s, area)).map(s => s.points);
+  };
+  assert.equal(digits(15.1).length, 0);
+  assert.equal(digits(14.9).length, 2);
+  assert.equal(digits(0.4).length, 1);
+  assert.notDeepEqual(digits(7.5), digits(6.5));
+  assert.equal(digits(5, 'roundOver').length, 0);
+});
+
 test('score cards show a pip for every round won', () => {
   const cards = { left: 0, right: VIEW_W, top: 20, bottom: 48 };
   const won = scores => draw(createRace(LEVELS[0], scores), [])
@@ -330,6 +346,25 @@ test('every solid and mover of every level has a look', () => {
       const looks = DRESSING[level.id][kind];
       assert.equal(looks.length, level[kind].length, `${level.id} ${kind}`);
       for (const look of looks) assert.equal(typeof LOOKS[look], 'function', look);
+    }
+  }
+});
+
+test('every screen draws, for every winner', () => {
+  for (const screen of ['title', 'pick', 'race', 'pause', 'roundResult', 'matchResult']) {
+    for (let winner = 0; winner < 4; winner++) {
+      const race = Object.assign(createRace(LEVELS[0]), { phase: 'roundOver', time: ROUND_LIMIT });
+      const state = {
+        screen, age: 1, selected: 0, players: 2, picks: [1], winner,
+        match: createMatch([1, 3], () => 0.5), race, camera: cameraFor(race, [0, 1]),
+      };
+      const ctx = stubContext();
+      drawScreen(ctx, state); // throws on a letter with no shape
+      assert.equal(ctx.depth(), 0);
+      for (const c of choicesFor(state)) {
+        assert.ok(c.x >= 0 && c.x + c.w <= VIEW_W && c.y >= 0 && c.y + c.h <= VIEW_H);
+        assert.equal(c.taken, c.id === 'pick' && c.cast === 1);
+      }
     }
   }
 });

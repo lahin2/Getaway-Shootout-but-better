@@ -248,6 +248,12 @@ function drawPuddle(ctx, puddle, movers) {
 
 // castByRacer gives each racer's character as an index into CAST.
 export function drawScene(ctx, race, camera, humanIds, castByRacer = [0, 1, 2, 3]) {
+  drawWorld(ctx, race, camera, humanIds, castByRacer);
+  drawHud(ctx, race, camera, humanIds, castByRacer);
+}
+
+// The level and everything in it, without the score cards.
+export function drawWorld(ctx, race, camera, humanIds, castByRacer) {
   const { level, items } = race;
   const art = artFor(level);
   const movers = solidsAt(level, race.time).slice(level.solids.length);
@@ -300,6 +306,4 @@ export function drawScene(ctx, race, camera, humanIds, castByRacer = [0, 1, 2, 3
     drawMarker(ctx, player, r.x, r.y + RADIUS - CAST[castByRacer[r.id]].height - 8, 1 / camera.zoom);
   });
   ctx.restore();
-
-  drawHud(ctx, race, camera, humanIds, castByRacer);
 }

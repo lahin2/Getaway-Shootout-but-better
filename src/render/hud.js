@@ -1,46 +1,13 @@
-import { COUNTDOWN, WINS_NEEDED, PEA_USES } from '../sim/constants.js';
+import { COUNTDOWN, WINS_NEEDED, PEA_USES, ROUND_LIMIT } from '../sim/constants.js';
 import { createRacer } from '../sim/racer.js';
 import { VIEW, PALETTE, mix, pts, slab, blob, place, paperPoly, drawPaper } from './paper.js';
 import { drawRacer } from './cast.js';
+import { drawText } from './lettering.js';
 
 const { soil, paper, leaf, sky, jam, mustard } = PALETTE;
 
 // The first and second human players' colours, on tags, arrows and score cards.
-const PLAYER_COLORS = [mustard, sky];
-
-// Letters cut from paper on a 10 x 14 grid. A hole is laid on top in the card's colour.
-const GLYPHS = {
-  1: { cut: [pts([[1, 4], [5, 0], [8, 0], [8, 14], [4, 14], [4, 5], [2, 7]])] },
-  2: { cut: [pts([[0, 4], [2, 1], [5, 0], [8, 1], [10, 4], [9, 7], [5, 10.7], [10, 10.7], [10, 14],
-    [0, 14], [0, 11], [6, 5.6], [6.4, 4.2], [5, 3.2], [3.7, 4], [3.4, 5.4]])] },
-  3: { cut: [pts([[0, 0], [10, 0], [10, 3], [6.8, 5.4], [10, 8], [10, 11], [7, 14], [2, 14], [0, 11.6],
-    [2.6, 9.7], [4, 11], [6, 11], [6.8, 9.6], [5.8, 8.2], [3, 8.2], [3, 5.6], [5.6, 3.2], [0, 3.2]])] },
-  G: { cut: [pts([[10, 3.6], [7.5, 0], [3, 0], [0, 3.5], [0, 10.5], [3, 14], [10, 14], [10, 6.4], [5.4, 6.4],
-    [5.4, 9], [7, 9], [7, 11], [4.4, 11], [3.3, 9.5], [3.3, 4.8], [4.5, 3.2], [6.2, 3.2], [7.4, 5]])] },
-  O: {
-    cut: [pts([[3, 0], [7, 0], [10, 3.5], [10, 10.5], [7, 14], [3, 14], [0, 10.5], [0, 3.5]])],
-    hole: pts([[4.3, 3.2], [5.7, 3.2], [6.8, 4.8], [6.8, 9.2], [5.7, 10.8], [4.3, 10.8], [3.2, 9.2], [3.2, 4.8]]),
-  },
-  P: {
-    cut: [pts([[0, 0], [7, 0], [10, 2.6], [10, 6.8], [7, 9.4], [3.5, 9.4], [3.5, 14], [0, 14]])],
-    hole: pts([[3.4, 3], [6, 3], [6.8, 4], [6.8, 5.6], [6, 6.5], [3.4, 6.5]]),
-  },
-  '!': { cut: [pts([[3, 0], [7, 0], [6.2, 9], [3.8, 9]]), pts([[3.3, 10.8], [6.7, 10.8], [6.7, 14], [3.3, 14]])] },
-};
-
-// Writes text centred on (x, y); size is the height of a letter.
-function drawText(ctx, text, x, y, size, color, holeColor, lift = 0) {
-  const unit = size / 14;
-  const step = 12 * unit;
-  [...text].forEach((letter, i) => {
-    const { cut, hole } = GLYPHS[letter];
-    const at = {
-      x: x - (step * text.length - 2 * unit) / 2 + i * step, y: y - size / 2, sx: unit, sy: unit,
-    };
-    for (const points of cut) drawPaper(ctx, place(points, at), color, lift);
-    if (hole) drawPaper(ctx, place(hole, at), holeColor, 0);
-  });
-}
+export const PLAYER_COLORS = [mustard, sky];
 
 const PEPPER = [
   [paperPoly(pts([[-9, -6], [-1, -8], [7, -4], [10, 3], [15, 9], [6, 8], [-3, 6], [-9, 1]]), 1, 0.5), jam],
@@ -92,7 +59,7 @@ function drawEdgeArrow(ctx, player, onRight, y, castIndex) {
 const POSED = { ...createRacer(0, 0, 0), grounded: true };
 
 // A character standing with its feet at (x, y).
-function drawPortrait(ctx, castIndex, x, y, scale) {
+export function drawPortrait(ctx, castIndex, x, y, scale) {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(scale, scale);
@@ -139,6 +106,16 @@ function drawCountdown(ctx, race) {
   }
 }
 
+const CLOCK_CARD = paperPoly(slab(-34, -19, 68, 38), 82, 1.5);
+const CLOCK_FROM = 15; // seconds left when the clock appears
+
+function drawClock(ctx, race) {
+  const left = ROUND_LIMIT - race.time;
+  if (race.phase !== 'racing' || left > CLOCK_FROM) return;
+  drawPaper(ctx, place(CLOCK_CARD, { x: VIEW.w / 2, y: 88 }), mustard);
+  drawText(ctx, String(Math.ceil(left)), VIEW.w / 2, 88, 24, soil, mustard);
+}
+
 export function drawHud(ctx, race, camera, humanIds, castByRacer) {
   humanIds.forEach((id, player) => {
     const r = race.racers[id];
@@ -151,4 +128,5 @@ export function drawHud(ctx, race, camera, humanIds, castByRacer) {
     drawCard(ctx, r, race.scores[r.id], castByRacer[r.id], humanIds.indexOf(r.id));
   }
   drawCountdown(ctx, race);
+  drawClock(ctx, race);
 }
