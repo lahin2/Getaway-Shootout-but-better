@@ -1,11 +1,11 @@
 import {
-  AIM_DEADZONE, FALL_DEPTH, BOT_HOLD_MIN, BOT_HOLD_MAX, BOT_HOLD_STEP, BOT_HOLD_FLOOR,
+  FALL_DEPTH, BOT_HOLD_MIN, BOT_HOLD_MAX, BOT_HOLD_STEP, BOT_HOLD_FLOOR,
   BOT_HOLD_CEILING, BOT_HOLD_ERROR, BOT_LOOKAHEAD, BOT_SETTLE_SPEED, BOT_STUCK_TIME,
   BOT_PROGRESS, BOT_ITEM_DELAY, BOT_PEA_RANGE, BOT_PEA_HEIGHT,
 } from './constants.js';
 import { solidsAt, EPSILON } from './geometry.js';
 import { stepRacer } from './racer.js';
-import { slipsOn } from './items.js';
+import { slipsOn, aimDirection } from './items.js';
 import { touches } from './race.js';
 
 const HOLDS = [];
@@ -24,14 +24,19 @@ export function botInput(bot, racer, race, rng, dt) {
     Object.assign(bot, createBot(bot.skill)); // nothing carries over between rounds
     return input;
   }
-  trackProgress(bot, racer, dt);
+  if (racer.respawn > 0) {
+    bot.best = -Infinity; // ground lost in a fall is not being stuck
+    bot.idleFor = 0;
+  } else {
+    trackProgress(bot, racer, dt);
+  }
   if (racer.stun > 0 || racer.respawn > 0) {
     bot.plan = null;
     bot.itemWait = 0;
     return input;
   }
-  input.use = wantsItem(bot, racer, race, dt);
   steer(bot, racer, race, rng, dt, input);
+  input.use = wantsItem(bot, racer, race, input, dt); // aim depends on this step's hop keys
   return input;
 }
 
@@ -45,25 +50,28 @@ function trackProgress(bot, racer, dt) {
 }
 
 // True for the single step that presses the item button.
-function wantsItem(bot, racer, race, dt) {
+function wantsItem(bot, racer, race, input, dt) {
   if (!racer.item) {
     bot.itemWait = 0;
     return false;
   }
   bot.itemWait += dt;
   if (bot.itemWait < BOT_ITEM_DELAY) return false;
-  if (racer.item.kind === 'peaPopper' && !rivalAhead(racer, race.racers)) return false;
+  if (racer.item.kind === 'peaPopper' && !rivalAhead(racer, race, input, dt)) return false;
   bot.itemWait = 0;
   return true;
 }
 
 // A rival a pea could plausibly hit: in range on the side it would be fired, and near level.
-function rivalAhead(racer, racers) {
-  const dir = Math.abs(racer.tilt) > AIM_DEADZONE ? Math.sign(racer.tilt) : racer.lastDir;
-  return racers.some(other => {
-    const ahead = (other.x - racer.x) * dir;
+// Items act after the racer has moved, so the shot is judged from a copy stepped with this input.
+function rivalAhead(racer, race, input, dt) {
+  const shooter = { ...racer };
+  stepRacer(shooter, input, solidsAt(race.level, race.time + dt), dt);
+  const dir = aimDirection(shooter);
+  return race.racers.some(other => {
+    const ahead = (other.x - shooter.x) * dir;
     return other !== racer && other.respawn === 0 && ahead > 0 && ahead <= BOT_PEA_RANGE &&
-      Math.abs(other.y - racer.y) <= BOT_PEA_HEIGHT;
+      Math.abs(other.y - shooter.y) <= BOT_PEA_HEIGHT;
   });
 }
 
@@ -92,6 +100,8 @@ function steer(bot, racer, race, rng, dt, input) {
 }
 
 const ticksFor = (hold, dt) => Math.ceil(hold / dt - EPSILON);
+// Scores above this are hops that reach the balloon.
+const BALLOON_SCORE = Number.MAX_SAFE_INTEGER / 2;
 
 // Takes the hop that lands furthest right, or another one after too long without progress.
 function planHop(bot, racer, race, rng, dt) {
@@ -105,21 +115,24 @@ function planHop(bot, racer, race, rng, dt) {
   }
   const landings = hops.filter(hop => hop.score !== null);
 
+  const furthest = landings.length
+    ? landings.reduce((best, hop) => (hop.score > best.score ? hop : best))
+    : null;
+
   let choice;
-  if (bot.idleFor >= BOT_STUCK_TIME) {
+  if (bot.idleFor >= BOT_STUCK_TIME && !(furthest?.score > BALLOON_SCORE)) {
     const pool = landings.length ? landings : hops;
     choice = pool[Math.floor(rng() * pool.length)];
     bot.best = racer.x;
     bot.idleFor = 0;
-  } else if (landings.length) {
-    choice = landings.reduce((best, hop) => (hop.score > best.score ? hop : best));
   } else {
-    choice = hops[0]; // the shortest right hop
+    choice = furthest ?? hops[0]; // hops[0] is the shortest right hop
   }
 
   const error = (rng() - 0.5) * BOT_HOLD_ERROR * (1 - bot.skill);
   const hold = Math.max(BOT_HOLD_FLOOR, Math.min(choice.hold + error, BOT_HOLD_CEILING));
-  return { dir: choice.dir, ticks: ticksFor(hold, dt), held: 0 };
+  const ceiling = Math.floor(BOT_HOLD_CEILING / dt + EPSILON); // whole steps, never over
+  return { dir: choice.dir, ticks: Math.min(ticksFor(hold, dt), ceiling), held: 0 };
 }
 
 // The solids as they will be `tick` steps from now, computed once per plan.

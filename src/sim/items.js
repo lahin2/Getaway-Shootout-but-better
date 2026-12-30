@@ -80,9 +80,13 @@ function pepperJet(r) {
 }
 
 function shootPea(items, r) {
-  // A nearly upright body is only wobbling, so aim where the last hop was aimed.
-  const dir = Math.abs(r.tilt) > AIM_DEADZONE ? Math.sign(r.tilt) : r.lastDir;
-  items.peas.push({ x: r.x, y: r.y, vx: dir * PEA_SPEED, owner: r.id, life: PEA_LIFE });
+  items.peas.push({ x: r.x, y: r.y, vx: aimDirection(r) * PEA_SPEED, owner: r.id, life: PEA_LIFE });
+}
+
+// The side a pea would leave on. A nearly upright body is only wobbling, so it
+// aims where the last hop was aimed.
+export function aimDirection(r) {
+  return Math.abs(r.tilt) > AIM_DEADZONE ? Math.sign(r.tilt) : r.lastDir;
 }
 
 // Moves a pea in short substeps. Returns false once it is spent.

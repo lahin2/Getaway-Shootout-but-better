@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DT, RADIUS, COUNTDOWN, ROUND_LIMIT } from '../src/sim/constants.js';
+import { DT, RADIUS, COUNTDOWN, ROUND_LIMIT, BOT_ITEM_DELAY, BOT_STUCK_TIME } from '../src/sim/constants.js';
 import { LEVELS } from '../src/sim/levels.js';
 import { createRace, stepRace } from '../src/sim/race.js';
 import { createBot, botInput } from '../src/sim/bot.js';
@@ -96,7 +96,7 @@ test('bots release within 0.7 seconds', () => {
         held = input.left || input.right ? held + 1 : 0;
         longest = Math.max(longest, held);
       }
-      assert.ok(longest > 0 && longest * DT <= 0.7, `held ${longest * DT}`);
+      assert.ok(longest > 0 && longest * DT <= 0.68, `held ${longest * DT}`);
     }
   }
 });
@@ -185,6 +185,7 @@ for (const [where, dx, dy, tilt, fires] of [
     let fired = false;
     for (let i = 0; i < 60; i++) {
       r.tilt = tilt;
+      if (tilt) r.grounded = false; // no charge starts, so the lean aims the shot
       fired ||= botInput(bot, r, race, () => 0.5, DT).use;
     }
     assert.equal(fired, fires);
@@ -237,4 +238,42 @@ test('a bot allows for sliding through a puddle after landing', () => {
   for (let i = 0; i < Math.round(1.5 / DT); i++) stepRace(race, [idle, idle, idle, idle], DT);
   assert.equal(r.respawn, 0, 'slid off the end');
   assert.ok(r.grounded && r.x > 100, `${r.x}`);
+});
+
+// The press lands on the same step that starts a rightward charge, which turns the racer.
+for (const [side, dx, shots] of [['left', -200, []], ['right', 200, [1]]]) {
+  test(`a shot taken as a charge starts goes the new way, with a rival on the ${side}`, () => {
+    const race = holding('peaPopper', 3);
+    const [r, rival, ...others] = race.racers;
+    others.forEach(o => { o.x = r.x + 3000; });
+    rival.x = r.x + dx;
+    r.lastDir = -1;
+    const bot = createBot(1);
+    bot.itemWait = BOT_ITEM_DELAY;
+    assert.ok(drive(race, bot).right);
+    assert.deepEqual(race.items.peas.map(pea => Math.sign(pea.vx)), shots);
+  });
+}
+
+test('falling does not make a bot think it is stuck', () => {
+  const race = racing(flat());
+  const [r] = race.racers;
+  const bot = createBot(1);
+  const rng = () => 0.999; // a random pick would be the longest hop left
+  for (let i = 0; i < Math.round(5 / DT); i++) drive(race, bot, rng);
+  const reached = r.x;
+  r.y = race.level.height + 1000;
+  let wentLeft = false;
+  for (let i = 0; i < Math.round(8 / DT); i++) wentLeft ||= drive(race, bot, rng).left;
+  assert.ok(reached > 1000 && r.x > reached - 500, `${reached} then ${r.x}`);
+  assert.ok(!wentLeft);
+});
+
+test('a stuck bot still takes a hop that reaches the balloon', () => {
+  const spawns = [0, -300, -600, -900].map(x => ({ x, y: TOP - RADIUS })); // clear of the balloon
+  const race = racing(flat({ spawns, balloon: { x: 400, y: TOP - 90, w: 60, h: 90 } }));
+  const bot = createBot(1);
+  Object.assign(bot, { best: 1e9, idleFor: BOT_STUCK_TIME });
+  for (let i = 0; i < Math.round(2 / DT) && race.phase === 'racing'; i++) drive(race, bot, () => 0.999);
+  assert.equal(race.winner, 0);
 });
