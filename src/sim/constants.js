@@ -60,3 +60,5 @@ export const BOT_PROGRESS = 20; // px of new ground that counts as progress
 export const BOT_ITEM_DELAY = 0.3; // wait before using an item, and between uses
 export const BOT_PEA_RANGE = 400; // furthest ahead a rival is shot at
 export const BOT_PEA_HEIGHT = 40; // furthest above or below
+export const BOT_PAUSE = 6; // wait before a hop at skill 0, shrinking to none at skill 1
+export const BOT_PAUSE_VARIATION = 0.25; // share of the wait that chance adds or takes away

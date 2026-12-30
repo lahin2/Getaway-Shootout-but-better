@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DT, RADIUS, COUNTDOWN, ROUND_LIMIT, BOT_ITEM_DELAY, BOT_STUCK_TIME } from '../src/sim/constants.js';
+import {
+  DT, RADIUS, COUNTDOWN, ROUND_LIMIT, BOT_ITEM_DELAY, BOT_STUCK_TIME,
+  BOT_SETTLE_SPEED, BOT_PAUSE, BOT_PAUSE_VARIATION,
+} from '../src/sim/constants.js';
 import { LEVELS } from '../src/sim/levels.js';
 import { createRace, stepRace } from '../src/sim/race.js';
 import { createBot, botInput } from '../src/sim/bot.js';
@@ -276,4 +279,85 @@ test('a stuck bot still takes a hop that reaches the balloon', () => {
   Object.assign(bot, { best: 1e9, idleFor: BOT_STUCK_TIME });
   for (let i = 0; i < Math.round(2 / DT) && race.phase === 'racing'; i++) drive(race, bot, () => 0.999);
   assert.equal(race.winner, 0);
+});
+
+const pressed = input => input.left || input.right;
+// Seconds from now until the bot presses a hop key, the racer standing still meanwhile.
+const waitOf = (race, bot, value = 0.5) => {
+  for (let i = 0; i < Math.round(10 / DT); i++) if (pressed(drive(race, bot, () => value))) return i * DT;
+  return assert.fail('never hopped');
+};
+const near = (actual, expected) => assert.ok(Math.abs(actual - expected) <= 2 * DT, `${actual}, not ${expected}`);
+
+test('a skill 1 bot plans at once, at the start and after landing', () => {
+  const race = racing();
+  const bot = createBot(1);
+  assert.ok(pressed(drive(race, bot)));
+  driveUntil(race, bot, () => !race.racers[0].grounded);
+  driveUntil(race, bot, () => race.racers[0].grounded);
+  assert.ok(pressed(drive(race, bot)));
+});
+
+test('a less skilled bot waits once it has landed and settled, for longer the lower its skill', () => {
+  for (const skill of [0, 0.5, 0.9]) {
+    const race = racing();
+    const [r] = race.racers;
+    const bot = createBot(skill);
+    waitOf(race, bot);
+    driveUntil(race, bot, () => !r.grounded);
+    driveUntil(race, bot, () => r.grounded && Math.abs(r.vx) < BOT_SETTLE_SPEED);
+    near(waitOf(race, bot), BOT_PAUSE * (1 - skill));
+  }
+});
+
+test('the wait varies with the rng', () => {
+  near(waitOf(racing(), createBot(0.5), 0), BOT_PAUSE / 2 * (1 - BOT_PAUSE_VARIATION));
+  near(waitOf(racing(), createBot(0.5), 0.999999), BOT_PAUSE / 2 * (1 + BOT_PAUSE_VARIATION));
+});
+
+for (const [name, spoil, restore] of [
+  ['stun', race => { race.racers[0].stun = 0.5; }, race => { race.racers[0].stun = 0; }],
+  ['a respawn', race => { race.racers[0].respawn = 0.5; }, race => { race.racers[0].respawn = 0; }],
+  ['a round change', race => { race.phase = 'countdown'; }, race => { race.phase = 'racing'; }],
+]) {
+  test(`the wait starts again after ${name}`, () => {
+    const race = racing();
+    const bot = createBot(0);
+    for (let i = 0; i < Math.round(BOT_PAUSE * 0.8 / DT); i++) assert.ok(!pressed(drive(race, bot)));
+    spoil(race);
+    botInput(bot, race.racers[0], race, () => 0.5, DT);
+    restore(race);
+    near(waitOf(race, bot), BOT_PAUSE);
+  });
+}
+
+test('waiting does not count towards being stuck', () => {
+  const race = racing();
+  const bot = createBot(0);
+  drive(race, bot);
+  const before = bot.idleFor;
+  for (let i = 0; i < Math.round(BOT_PAUSE * 0.8 / DT); i++) assert.ok(!pressed(drive(race, bot)));
+  assert.equal(bot.idleFor, before);
+});
+
+// A wall sweeps riders off the back of a mover that slides on underneath it.
+const conveyor = flat({
+  solids: [{ x: 700, y: 0, w: 40, h: TOP - 5 }, { x: 900, y: TOP, w: 3000, h: 40 }],
+  movers: [{ x: 300, y: TOP, w: 200, h: 16, dx: 700, dy: 0, period: 6 }],
+  spawns: [400, 1200, 1400, 1600].map(x => ({ x, y: TOP - RADIUS })),
+});
+
+test('a waiting bot acts before a mover carries it off a ledge', () => {
+  const race = createRace(conveyor);
+  race.phase = 'racing'; // no countdown, during which the ride would start without the bot
+  const [r] = race.racers;
+  r.grounded = true;
+  const still = structuredClone(race);
+  let fell = 0;
+  while (still.racers[0].grounded) { stepRace(still, [idle, idle, idle, idle], DT); fell += DT; }
+  const bot = createBot(-1); // a wait far longer than the ride
+  const acted = waitOf(race, bot);
+  assert.ok(acted < fell - 0.3, `acted at ${acted}, off at ${fell}`);
+  assert.ok(acted > 0.3, `did not wait at all: ${acted}`);
+  assert.ok(r.grounded && r.y < TOP);
 });

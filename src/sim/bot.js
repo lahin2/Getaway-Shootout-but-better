@@ -1,7 +1,7 @@
 import {
   FALL_DEPTH, BOT_HOLD_MIN, BOT_HOLD_MAX, BOT_HOLD_STEP, BOT_HOLD_FLOOR,
   BOT_HOLD_CEILING, BOT_HOLD_ERROR, BOT_LOOKAHEAD, BOT_SETTLE_SPEED, BOT_STUCK_TIME,
-  BOT_PROGRESS, BOT_ITEM_DELAY, BOT_PEA_RANGE, BOT_PEA_HEIGHT,
+  BOT_PROGRESS, BOT_PAUSE, BOT_PAUSE_VARIATION, BOT_ITEM_DELAY, BOT_PEA_RANGE, BOT_PEA_HEIGHT,
 } from './constants.js';
 import { solidsAt, EPSILON } from './geometry.js';
 import { stepRacer } from './racer.js';
@@ -12,9 +12,10 @@ const HOLDS = [];
 const holdCount = Math.round((BOT_HOLD_MAX - BOT_HOLD_MIN) / BOT_HOLD_STEP);
 for (let i = 0; i <= holdCount; i++) HOLDS.push(BOT_HOLD_MIN + i * BOT_HOLD_STEP);
 
-// skill runs from 0 (sloppy holds) to 1 (exact).
+// skill runs from 0 (sloppy holds, long waits) to 1 (exact, no waits).
+// `pause` is the wait left before the next hop, or null when it is yet to be chosen.
 export function createBot(skill) {
-  return { skill, plan: null, best: -Infinity, idleFor: 0, itemWait: 0 };
+  return { skill, plan: null, pause: null, best: -Infinity, idleFor: 0, itemWait: 0 };
 }
 
 // The bot's input for the coming step. Reads the race but never changes it.
@@ -30,8 +31,9 @@ export function botInput(bot, racer, race, rng, dt) {
   } else {
     trackProgress(bot, racer, dt);
   }
+  if (bot.plan && !racer.grounded) endHop(bot); // off the ground before letting go
   if (racer.stun > 0 || racer.respawn > 0) {
-    bot.plan = null;
+    endHop(bot);
     bot.itemWait = 0;
     return input;
   }
@@ -44,9 +46,14 @@ function trackProgress(bot, racer, dt) {
   if (racer.x > bot.best + BOT_PROGRESS) {
     bot.best = racer.x;
     bot.idleFor = 0;
-  } else {
+  } else if (!bot.pause) { // time spent waiting is not being stuck
     bot.idleFor += dt;
   }
+}
+
+function endHop(bot) {
+  bot.plan = null;
+  bot.pause = null;
 }
 
 // True for the single step that presses the item button.
@@ -82,21 +89,45 @@ function steer(bot, racer, race, rng, dt, input) {
     bot.plan = null;
     return;
   }
-  if (!racer.grounded) {
-    bot.plan = null;
-    return;
-  }
+  if (!racer.grounded) return;
   if (!bot.plan) {
     if (racer.chargeDir !== 0) return; // not ours, so release it first
+    if (isWaiting(bot, racer, race, rng, dt)) return;
     bot.plan = planHop(bot, racer, race, rng, dt);
   }
   if (bot.plan.held >= bot.plan.ticks) {
-    bot.plan = null; // releasing the key launches the hop
+    endHop(bot); // releasing the key launches the hop
     return;
   }
   bot.plan.held += 1;
   if (bot.plan.dir === 1) input.right = true;
   else input.left = true;
+}
+
+// Rests a landed bot before its next hop. The wait runs once it has settled, or while it
+// slides on jam, which could take seconds. It is cut short when standing still is unsafe.
+function isWaiting(bot, racer, race, rng, dt) {
+  if (bot.pause === null) {
+    const typical = BOT_PAUSE * (1 - bot.skill);
+    bot.pause = typical && typical * (1 + (2 * rng() - 1) * BOT_PAUSE_VARIATION);
+  }
+  if (bot.pause <= EPSILON || losesFooting(racer, race, dt)) {
+    bot.pause = 0;
+    return false;
+  }
+  if (racer.slippery || Math.abs(racer.vx) < BOT_SETTLE_SPEED) bot.pause -= dt;
+  return true;
+}
+
+// Whether a racer that stays put will be off the ground by the time it could charge a full hop.
+function losesFooting(racer, race, dt) {
+  const ghost = { ...racer };
+  let time = race.time;
+  for (let tick = 0; tick < ticksFor(BOT_HOLD_MAX, dt); tick++) {
+    time += dt;
+    stepRacer(ghost, { left: false, right: false }, solidsAt(race.level, time), dt);
+  }
+  return !ghost.grounded;
 }
 
 const ticksFor = (hold, dt) => Math.ceil(hold / dt - EPSILON);
