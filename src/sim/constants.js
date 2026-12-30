@@ -16,6 +16,8 @@ export const WINS_NEEDED = 3;
 // Damped spring that wobbles the body upright.
 export const SPRING_STIFFNESS = 120;
 export const SPRING_DAMPING = 9;
+// Tilt velocity (rad/s) added on landing, per px/s of horizontal speed.
+export const LANDING_WOBBLE = 0.012;
 // Exponential decay rate of horizontal speed while grounded.
 export const GROUND_FRICTION = 10;
 

@@ -1,6 +1,7 @@
 import {
   GRAVITY, RADIUS, HOP_MIN, HOP_MAX, CHARGE_TIME, MAX_LEAN,
   SPRING_STIFFNESS, SPRING_DAMPING, GROUND_FRICTION, MAX_SUBSTEP, GROUND_NORMAL,
+  LANDING_WOBBLE,
 } from './constants.js';
 
 export function createRacer(id, x, y) {
@@ -27,8 +28,11 @@ export function stepRacer(r, input, solids, dt) {
 
   if (r.grounded) r.vx *= Math.exp(-GROUND_FRICTION * dt);
   r.vy += GRAVITY * dt;
+  const wasAirborne = !r.grounded;
+  const impactVx = r.vx; // collision may change vx
   const ground = move(r, solids, dt);
   r.grounded = ground !== null;
+  if (wasAirborne && r.grounded) r.tiltVel += LANDING_WOBBLE * impactVx;
   if (ground) {
     r.x += (ground.vx ?? 0) * dt;
     r.y += (ground.vy ?? 0) * dt;

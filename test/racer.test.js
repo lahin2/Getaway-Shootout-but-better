@@ -115,3 +115,24 @@ test('both directions pressed together charges nothing', () => {
   const r = settled(); run(r, { ...left, right: true }, 0.3);
   assert.equal(r.chargeDir, 0); assert.ok(Math.abs(r.tilt) < 0.01);
 });
+
+for (const [name, input, dir] of [['right', right, 1], ['left', left, -1]]) {
+  test(`a full hop ${name} lands with a wobble toward travel that settles`, () => {
+    const r = settled(); run(r, input, 0.6);
+    stepRacer(r, idle, floor, DT);
+    for (let i = 0; i < 120 && !r.grounded; i++) stepRacer(r, idle, floor, DT);
+    assert.ok(r.grounded);
+    let peak = 0;
+    for (let i = 0; i < 60; i++) { stepRacer(r, idle, floor, DT); peak = Math.max(peak, r.tilt * dir); }
+    assert.ok(peak >= 0.3 && peak <= 0.5, `peak=${peak}`);
+    run(r, idle, 2);
+    assert.ok(Math.abs(r.tilt) < 0.02, `tilt=${r.tilt}`);
+  });
+}
+test('a racer already on the ground gets no landing kick', () => {
+  const r = settled(); r.vx = 400;
+  for (let i = 0; i < 60; i++) {
+    stepRacer(r, idle, floor, DT);
+    assert.ok(r.grounded); assert.ok(Math.abs(r.tilt) < 0.001, `tilt=${r.tilt}`);
+  }
+});
