@@ -1,5 +1,5 @@
 import { RADIUS, RESPAWN_DELAY, COUNTDOWN, ROUND_LIMIT, WINS_NEEDED } from './constants.js';
-import { createRacer, stepRacer } from './racer.js';
+import { createRacer, stepRacer, cancelCharge } from './racer.js';
 
 const IDLE = { left: false, right: false, use: false };
 const FALL_DEPTH = 200; // below the level before a racer is out
@@ -56,8 +56,12 @@ function advance(level, r, input, solids, dt) {
 function waitToRespawn(level, r, dt) {
   r.respawn -= dt;
   if (r.respawn > EPSILON) return;
-  const point = r.checkpoint < 0 ? level.spawns[r.id] : level.checkpoints[r.checkpoint];
+  const point = respawnPoint(level, r);
   Object.assign(r, createRacer(r.id, point.x, point.y));
+}
+
+function respawnPoint(level, r) {
+  return r.checkpoint < 0 ? level.spawns[r.id] : level.checkpoints[r.checkpoint];
 }
 
 // Ends the round on a balloon touch or at the time limit. Ties go to the lowest id.
@@ -65,12 +69,15 @@ function judge(race) {
   const { balloon } = race.level;
   let winner = race.racers.find(r => r.respawn === 0 && touches(r, balloon));
   if (!winner && race.time >= ROUND_LIMIT - EPSILON) {
-    winner = race.racers.reduce((best, r) => (r.x > best.x ? r : best));
+    // A racer waiting to respawn competes from where it will return.
+    const progress = r => (r.respawn > 0 ? respawnPoint(race.level, r).x : r.x);
+    winner = race.racers.reduce((best, r) => (progress(r) > progress(best) ? r : best));
   }
   if (!winner) return;
   race.phase = 'roundOver';
   race.winner = winner.id;
   race.scores[winner.id] += 1;
+  race.racers.forEach(cancelCharge); // or the idle input would release them as hops
 }
 
 function touches(r, box) {

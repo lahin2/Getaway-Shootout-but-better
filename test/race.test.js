@@ -266,3 +266,46 @@ test('matchWinner needs three', () => {
   assert.equal(matchWinner([2, 0, 0, 0]), null);
   assert.equal(matchWinner([1, 3, 0, 0]), 1);
 });
+
+for (const [how, end] of [
+  ['a touch', race => onBalloon(race, race.racers[2])],
+  ['the time limit', race => { race.time = ROUND_LIMIT - DT; }],
+]) {
+  test(`a round ended by ${how} drops held charges without hopping`, () => {
+    const race = racing();
+    run(race, 0.3, all(right));
+    assert.ok(race.racers[0].charge > 0);
+    end(race);
+    run(race, DT, all(right));
+    assert.equal(race.phase, 'roundOver');
+    assert.ok(race.racers.every(r => r.charge === 0 && r.chargeDir === 0));
+    const { x, y } = race.racers[0];
+    run(race, 0.5);
+    assert.ok(race.racers[0].grounded);
+    assert.ok(Math.abs(race.racers[0].x - x) < 1 && Math.abs(race.racers[0].y - y) < 1);
+  });
+}
+
+for (const [name, checkpoint] of [['spawn', -1], ['checkpoint', 1]]) {
+  test(`at the time limit a waiting racer competes from its ${name}`, () => {
+    const race = racing();
+    const r = race.racers[0];
+    const point = checkpoint < 0 ? race.level.spawns[0] : race.level.checkpoints[checkpoint];
+    Object.assign(r, { checkpoint, x: race.level.width, y: race.level.height + 300, respawn: RESPAWN_DELAY });
+    race.racers[1].x = point.x - 1;
+    race.racers[2].x = point.x - 2;
+    race.racers[3].x = point.x - 3;
+    race.time = ROUND_LIMIT - DT;
+    run(race, DT);
+    assert.equal(race.winner, 0, 'respawn point is ahead');
+
+    const other = racing();
+    Object.assign(other.racers[0], { checkpoint, x: other.level.width, y: other.level.height + 300, respawn: RESPAWN_DELAY });
+    other.racers[1].x = point.x - 1;
+    other.racers[2].x = point.x - 2;
+    other.racers[3].x = point.x + 1;
+    other.time = ROUND_LIMIT - DT;
+    run(other, DT);
+    assert.equal(other.winner, 3, 'fall position does not count');
+  });
+}
