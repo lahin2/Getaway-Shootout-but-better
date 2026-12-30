@@ -1,7 +1,8 @@
 import {
   FALL_DEPTH, BOT_HOLD_MIN, BOT_HOLD_MAX, BOT_HOLD_STEP, BOT_HOLD_FLOOR,
   BOT_HOLD_CEILING, BOT_HOLD_ERROR, BOT_LOOKAHEAD, BOT_SETTLE_SPEED, BOT_STUCK_TIME,
-  BOT_PROGRESS, BOT_PAUSE, BOT_PAUSE_VARIATION, BOT_ITEM_DELAY, BOT_PEA_RANGE, BOT_PEA_HEIGHT,
+  BOT_PROGRESS, BOT_PAUSE, BOT_PAUSE_MIN, BOT_PAUSE_VARIATION, BOT_ITEM_DELAY,
+  BOT_PEA_RANGE, BOT_PEA_HEIGHT,
 } from './constants.js';
 import { solidsAt, EPSILON } from './geometry.js';
 import { stepRacer } from './racer.js';
@@ -12,7 +13,7 @@ const HOLDS = [];
 const holdCount = Math.round((BOT_HOLD_MAX - BOT_HOLD_MIN) / BOT_HOLD_STEP);
 for (let i = 0; i <= holdCount; i++) HOLDS.push(BOT_HOLD_MIN + i * BOT_HOLD_STEP);
 
-// skill runs from 0 (sloppy holds, long waits) to 1 (exact, no waits).
+// skill runs from 0 (sloppy holds, long waits) to 1 (exact holds, short waits).
 // `pause` is the wait left before the next hop, or null when it is yet to be chosen.
 export function createBot(skill) {
   return { skill, plan: null, pause: null, best: -Infinity, idleFor: 0, itemWait: 0 };
@@ -108,8 +109,8 @@ function steer(bot, racer, race, rng, dt, input) {
 // slides on jam, which could take seconds. It is cut short when standing still is unsafe.
 function isWaiting(bot, racer, race, rng, dt) {
   if (bot.pause === null) {
-    const typical = BOT_PAUSE * (1 - bot.skill);
-    bot.pause = typical && typical * (1 + (2 * rng() - 1) * BOT_PAUSE_VARIATION);
+    const typical = BOT_PAUSE_MIN + BOT_PAUSE * (1 - bot.skill);
+    bot.pause = typical * (1 + (2 * rng() - 1) * BOT_PAUSE_VARIATION);
   }
   if (bot.pause <= EPSILON || losesFooting(racer, race, dt)) {
     bot.pause = 0;

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   DT, RADIUS, COUNTDOWN, ROUND_LIMIT, BOT_ITEM_DELAY, BOT_STUCK_TIME,
-  BOT_SETTLE_SPEED, BOT_PAUSE, BOT_PAUSE_VARIATION,
+  BOT_SETTLE_SPEED, BOT_PAUSE, BOT_PAUSE_MIN, BOT_PAUSE_VARIATION,
 } from '../src/sim/constants.js';
 import { LEVELS } from '../src/sim/levels.js';
 import { createRace, stepRace } from '../src/sim/race.js';
@@ -27,6 +27,9 @@ function seeded(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+
+// A bot whose wait is over, for tests of what it does next.
+const readyBot = skill => Object.assign(createBot(skill), { pause: 0 });
 
 // Runs a race with one bot per entry of `skills` (null is an idle racer).
 function play(level, skills, seed, seconds, watch = () => {}) {
@@ -109,7 +112,7 @@ test('planning does not change the race', () => {
     const race = racing(level);
     Object.assign(race.racers[0], { item: { kind: 'jamJar', uses: 1 } });
     const before = structuredClone(race);
-    const input = botInput(createBot(1), race.racers[0], race, () => 0.5, DT);
+    const input = botInput(readyBot(1), race.racers[0], race, () => 0.5, DT);
     assert.ok(input.left || input.right);
     assert.deepEqual(race, before);
   }
@@ -251,7 +254,7 @@ for (const [side, dx, shots] of [['left', -200, []], ['right', 200, [1]]]) {
     others.forEach(o => { o.x = r.x + 3000; });
     rival.x = r.x + dx;
     r.lastDir = -1;
-    const bot = createBot(1);
+    const bot = readyBot(1);
     bot.itemWait = BOT_ITEM_DELAY;
     assert.ok(drive(race, bot).right);
     assert.deepEqual(race.items.peas.map(pea => Math.sign(pea.vx)), shots);
@@ -263,11 +266,11 @@ test('falling does not make a bot think it is stuck', () => {
   const [r] = race.racers;
   const bot = createBot(1);
   const rng = () => 0.999; // a random pick would be the longest hop left
-  for (let i = 0; i < Math.round(5 / DT); i++) drive(race, bot, rng);
+  for (let i = 0; i < Math.round(12 / DT); i++) drive(race, bot, rng);
   const reached = r.x;
   r.y = race.level.height + 1000;
   let wentLeft = false;
-  for (let i = 0; i < Math.round(8 / DT); i++) wentLeft ||= drive(race, bot, rng).left;
+  for (let i = 0; i < Math.round(20 / DT); i++) wentLeft ||= drive(race, bot, rng).left;
   assert.ok(reached > 1000 && r.x > reached - 500, `${reached} then ${r.x}`);
   assert.ok(!wentLeft);
 });
@@ -275,7 +278,7 @@ test('falling does not make a bot think it is stuck', () => {
 test('a stuck bot still takes a hop that reaches the balloon', () => {
   const spawns = [0, -300, -600, -900].map(x => ({ x, y: TOP - RADIUS })); // clear of the balloon
   const race = racing(flat({ spawns, balloon: { x: 400, y: TOP - 90, w: 60, h: 90 } }));
-  const bot = createBot(1);
+  const bot = readyBot(1);
   Object.assign(bot, { best: 1e9, idleFor: BOT_STUCK_TIME });
   for (let i = 0; i < Math.round(2 / DT) && race.phase === 'racing'; i++) drive(race, bot, () => 0.999);
   assert.equal(race.winner, 0);
@@ -289,30 +292,24 @@ const waitOf = (race, bot, value = 0.5) => {
 };
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) <= 2 * DT, `${actual}, not ${expected}`);
 
-test('a skill 1 bot plans at once, at the start and after landing', () => {
-  const race = racing();
-  const bot = createBot(1);
-  assert.ok(pressed(drive(race, bot)));
-  driveUntil(race, bot, () => !race.racers[0].grounded);
-  driveUntil(race, bot, () => race.racers[0].grounded);
-  assert.ok(pressed(drive(race, bot)));
-});
+const typicalWait = skill => BOT_PAUSE_MIN + BOT_PAUSE * (1 - skill);
 
-test('a less skilled bot waits once it has landed and settled, for longer the lower its skill', () => {
-  for (const skill of [0, 0.5, 0.9]) {
+test('every bot waits once it has landed and settled, for longer the lower its skill', () => {
+  for (const skill of [0, 0.5, 0.9, 1]) {
     const race = racing();
     const [r] = race.racers;
     const bot = createBot(skill);
     waitOf(race, bot);
     driveUntil(race, bot, () => !r.grounded);
     driveUntil(race, bot, () => r.grounded && Math.abs(r.vx) < BOT_SETTLE_SPEED);
-    near(waitOf(race, bot), BOT_PAUSE * (1 - skill));
+    near(waitOf(race, bot), typicalWait(skill));
   }
+  assert.ok(typicalWait(1) > 0 && typicalWait(0.5) <= 1.8);
 });
 
 test('the wait varies with the rng', () => {
-  near(waitOf(racing(), createBot(0.5), 0), BOT_PAUSE / 2 * (1 - BOT_PAUSE_VARIATION));
-  near(waitOf(racing(), createBot(0.5), 0.999999), BOT_PAUSE / 2 * (1 + BOT_PAUSE_VARIATION));
+  near(waitOf(racing(), createBot(0.5), 0), typicalWait(0.5) * (1 - BOT_PAUSE_VARIATION));
+  near(waitOf(racing(), createBot(0.5), 0.999999), typicalWait(0.5) * (1 + BOT_PAUSE_VARIATION));
 });
 
 for (const [name, spoil, restore] of [
@@ -323,11 +320,11 @@ for (const [name, spoil, restore] of [
   test(`the wait starts again after ${name}`, () => {
     const race = racing();
     const bot = createBot(0);
-    for (let i = 0; i < Math.round(BOT_PAUSE * 0.8 / DT); i++) assert.ok(!pressed(drive(race, bot)));
+    for (let i = 0; i < Math.round(typicalWait(0) * 0.8 / DT); i++) assert.ok(!pressed(drive(race, bot)));
     spoil(race);
     botInput(bot, race.racers[0], race, () => 0.5, DT);
     restore(race);
-    near(waitOf(race, bot), BOT_PAUSE);
+    near(waitOf(race, bot), typicalWait(0));
   });
 }
 
@@ -336,7 +333,7 @@ test('waiting does not count towards being stuck', () => {
   const bot = createBot(0);
   drive(race, bot);
   const before = bot.idleFor;
-  for (let i = 0; i < Math.round(BOT_PAUSE * 0.8 / DT); i++) assert.ok(!pressed(drive(race, bot)));
+  for (let i = 0; i < Math.round(typicalWait(0) * 0.8 / DT); i++) assert.ok(!pressed(drive(race, bot)));
   assert.equal(bot.idleFor, before);
 });
 
@@ -355,7 +352,7 @@ test('a waiting bot acts before a mover carries it off a ledge', () => {
   const still = structuredClone(race);
   let fell = 0;
   while (still.racers[0].grounded) { stepRace(still, [idle, idle, idle, idle], DT); fell += DT; }
-  const bot = createBot(-1); // a wait far longer than the ride
+  const bot = createBot(-9); // a wait far longer than the ride
   const acted = waitOf(race, bot);
   assert.ok(acted < fell - 0.3, `acted at ${acted}, off at ${fell}`);
   assert.ok(acted > 0.3, `did not wait at all: ${acted}`);
