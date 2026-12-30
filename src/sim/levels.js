@@ -1,4 +1,4 @@
-import { RADIUS } from './constants.js';
+import { RADIUS, COUNTDOWN } from './constants.js';
 
 const solid = (x, y, w, h) => ({ x, y, w, h });
 const mover = (x, y, w, h, dx, dy) => ({ x, y, w, h, dx, dy, period: PERIOD });
@@ -8,7 +8,7 @@ const spawns = y => [60, 120, 180, 240].map(x => on(x, y));
 const crate = (x, y) => ({ x, y: y - 40 }); // y is the surface below
 
 // Every mover shares the countdown's length, so none jumps when time resets at GO.
-const PERIOD = 3;
+const PERIOD = COUNTDOWN;
 
 // The static solids of each level are its whole route, listed left to right.
 export const LEVELS = [

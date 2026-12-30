@@ -248,10 +248,10 @@ test('time limit picks the racer with greatest x', () => {
   const race = racing();
   run(race, ROUND_LIMIT - 0.1);
   assert.equal(race.phase, 'racing');
-  race.racers[2].x += 30;
+  race.racers[2].x = race.racers[3].x + 30;
   run(race, 0.1);
   assert.equal(race.phase, 'roundOver');
-  assert.equal(race.winner, 3);
+  assert.equal(race.winner, 2);
 });
 
 test('time limit ties go to the lowest id', () => {

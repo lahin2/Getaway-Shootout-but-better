@@ -1,8 +1,10 @@
-import { RADIUS, RESPAWN_DELAY, COUNTDOWN, ROUND_LIMIT, WINS_NEEDED } from './constants.js';
+import {
+  RADIUS, RESPAWN_DELAY, COUNTDOWN, ROUND_LIMIT, WINS_NEEDED, FALL_DEPTH,
+} from './constants.js';
+import { closestPoint } from './geometry.js';
 import { createRacer, stepRacer, cancelCharge } from './racer.js';
 
 const IDLE = { left: false, right: false, use: false };
-const FALL_DEPTH = 200; // below the level before a racer is out
 const EPSILON = 1e-9; // absorbs rounding in summed time steps
 
 export function createRace(level, scores = [0, 0, 0, 0]) {
@@ -81,7 +83,6 @@ function judge(race) {
 }
 
 function touches(r, box) {
-  const dx = r.x - Math.max(box.x, Math.min(r.x, box.x + box.w));
-  const dy = r.y - Math.max(box.y, Math.min(r.y, box.y + box.h));
-  return Math.hypot(dx, dy) <= RADIUS;
+  const p = closestPoint(r.x, r.y, box);
+  return Math.hypot(r.x - p.x, r.y - p.y) <= RADIUS;
 }

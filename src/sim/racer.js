@@ -3,6 +3,7 @@ import {
   SPRING_STIFFNESS, SPRING_DAMPING, GROUND_FRICTION, MAX_SUBSTEP, GROUND_NORMAL,
   LANDING_WOBBLE,
 } from './constants.js';
+import { closestPoint } from './geometry.js';
 
 export function createRacer(id, x, y) {
   return {
@@ -85,8 +86,9 @@ function move(r, solids, dt) {
 // Separates the racer's circle from a rectangle and removes the velocity heading
 // into it. Returns the contact normal, or null when they do not touch.
 function pushOut(r, s) {
-  const dx = r.x - Math.max(s.x, Math.min(r.x, s.x + s.w));
-  const dy = r.y - Math.max(s.y, Math.min(r.y, s.y + s.h));
+  const p = closestPoint(r.x, r.y, s);
+  const dx = r.x - p.x;
+  const dy = r.y - p.y;
   const dist = Math.hypot(dx, dy);
   if (dist >= RADIUS) return null;
 

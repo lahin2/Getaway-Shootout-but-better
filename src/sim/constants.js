@@ -12,6 +12,7 @@ export const RESPAWN_DELAY = 1;
 export const COUNTDOWN = 3;
 export const ROUND_LIMIT = 90;
 export const WINS_NEEDED = 3;
+export const FALL_DEPTH = 200; // below the level before a racer is out
 
 // Damped spring that wobbles the body upright.
 export const SPRING_STIFFNESS = 120;
