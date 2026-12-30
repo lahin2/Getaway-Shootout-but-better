@@ -1,28 +1,20 @@
 import {
   RADIUS, RESPAWN_DELAY, COUNTDOWN, ROUND_LIMIT, WINS_NEEDED, FALL_DEPTH,
 } from './constants.js';
-import { closestPoint } from './geometry.js';
+import { closestPoint, solidsAt, EPSILON } from './geometry.js';
 import { createRacer, stepRacer, cancelCharge } from './racer.js';
+import { createItemState, stepItems } from './items.js';
 
 const IDLE = { left: false, right: false, use: false };
-const EPSILON = 1e-9; // absorbs rounding in summed time steps
+
+export { solidsAt };
 
 export function createRace(level, scores = [0, 0, 0, 0]) {
   const racers = level.spawns.map((p, id) => ({ ...createRacer(id, p.x, p.y), checkpoint: -1 }));
-  return { level, racers, phase: 'countdown', time: 0, scores: [...scores], winner: null };
-}
-
-// Static solids, then movers placed at `time` with their current velocity.
-export function solidsAt(level, time) {
-  return [...level.solids, ...level.movers.map(m => {
-    const angle = 2 * Math.PI * time / m.period;
-    const offset = (1 - Math.cos(angle)) / 2;
-    const speed = Math.PI / m.period * Math.sin(angle);
-    return {
-      x: m.x + m.dx * offset, y: m.y + m.dy * offset, w: m.w, h: m.h,
-      vx: m.dx * speed, vy: m.dy * speed,
-    };
-  })];
+  return {
+    level, racers, items: createItemState(level),
+    phase: 'countdown', time: 0, scores: [...scores], winner: null,
+  };
 }
 
 export function matchWinner(scores) {
@@ -30,7 +22,7 @@ export function matchWinner(scores) {
   return id === -1 ? null : id;
 }
 
-export function stepRace(race, inputs, dt) {
+export function stepRace(race, inputs, dt, rng = () => 0.5) {
   race.time += dt;
   if (race.phase === 'countdown' && race.time >= COUNTDOWN - EPSILON) {
     race.phase = 'racing';
@@ -41,7 +33,9 @@ export function stepRace(race, inputs, dt) {
     if (r.respawn > 0) waitToRespawn(race.level, r, dt);
     else advance(race.level, r, race.phase === 'racing' ? inputs[r.id] : IDLE, solids, dt);
   }
-  if (race.phase === 'racing') judge(race);
+  if (race.phase !== 'racing') return;
+  stepItems(race, inputs, rng, dt);
+  judge(race);
 }
 
 function advance(level, r, input, solids, dt) {

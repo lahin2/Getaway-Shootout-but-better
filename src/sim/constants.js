@@ -19,6 +19,7 @@ export const SPRING_STIFFNESS = 120;
 export const SPRING_DAMPING = 9;
 // Tilt velocity (rad/s) added on landing, per px/s of horizontal speed.
 export const LANDING_WOBBLE = 0.012;
+export const MAX_LANDING_KICK = 6; // rad/s, however fast the landing
 // Exponential decay rate of horizontal speed while grounded.
 export const GROUND_FRICTION = 10;
 
@@ -26,3 +27,20 @@ export const GROUND_FRICTION = 10;
 // normal must point (0..1) for the surface to count as ground.
 export const MAX_SUBSTEP = RADIUS / 4;
 export const GROUND_NORMAL = 0.7;
+
+// Items.
+export const CRATE_SIZE = 28;
+export const CRATE_RESPAWN = 8;
+export const PEPPER_THRUST = 700;
+export const PEA_USES = 3;
+export const PEA_SPEED = 900;
+export const PEA_RADIUS = 5;
+export const PEA_LIFE = 1;
+export const PEA_PUSH = 350;
+// A lean smaller than this (rad) is leftover wobble and does not aim a shot.
+export const AIM_DEADZONE = 0.05;
+export const PUDDLE_WIDTH = 60;
+export const PUDDLE_LIFE = 6;
+export const SLIPPERY_FRICTION = 1; // replaces GROUND_FRICTION in a puddle
+// How far (px) a racer's feet may sit from a surface and still count as on it.
+export const SURFACE_TOLERANCE = 4;
