@@ -65,6 +65,7 @@ function respawnPoint(level, r) {
 function judge(race) {
   const { balloon } = race.level;
   let winner = race.racers.find(r => r.respawn === 0 && touches(r, balloon));
+  if (winner) winner.vx = 0; // or they would fly on past it and off the level
   if (!winner && race.time >= ROUND_LIMIT - EPSILON) {
     // A racer waiting to respawn competes from where it will return.
     const progress = r => (r.respawn > 0 ? respawnPoint(race.level, r).x : r.x);

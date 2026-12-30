@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 export const HOST = '127.0.0.1';
-const PORT = 8080;
+export const PORT = 8080;
 
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8' };
 // The only paths served. Folder and file names cannot hold dots, so none can climb out.
@@ -42,7 +42,11 @@ export function createGameServer() {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  createGameServer().listen(PORT, HOST, () => {
-    console.log(`Turnip Tumble is at http://${HOST}:${PORT}`);
+  const server = createGameServer();
+  server.on('error', error => {
+    if (error.code !== 'EADDRINUSE') throw error;
+    console.error(`Turnip Tumble cannot start because port ${PORT} is already in use.`);
+    process.exitCode = 1;
   });
+  server.listen(PORT, HOST, () => console.log(`Turnip Tumble is at http://${HOST}:${PORT}`));
 }

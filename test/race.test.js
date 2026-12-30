@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DT, RADIUS, COUNTDOWN, ROUND_LIMIT, RESPAWN_DELAY } from '../src/sim/constants.js';
+import {
+  DT, RADIUS, COUNTDOWN, ROUND_LIMIT, RESPAWN_DELAY, HOP_MAX, MAX_LEAN,
+} from '../src/sim/constants.js';
 import { createRacer, stepRacer } from '../src/sim/racer.js';
 import { LEVELS } from '../src/sim/levels.js';
 import { createRace, stepRace, solidsAt, matchWinner } from '../src/sim/race.js';
@@ -307,5 +309,35 @@ for (const [name, checkpoint] of [['spawn', -1], ['checkpoint', 1]]) {
     other.time = ROUND_LIMIT - DT;
     run(other, DT);
     assert.equal(other.winner, 3, 'fall position does not count');
+  });
+}
+
+for (const [name, item] of [['at full hop speed', null], ['on a Pepper Jet', { kind: 'pepperJet', uses: 1 }]]) {
+  test(`a winner arriving ${name} stays by the balloon on every level`, () => {
+    for (const level of LEVELS) {
+      const { balloon } = level;
+      for (const climbing of [-1, 1]) { // on the way up, and on the way down
+        for (const y of [balloon.y + 10, balloon.y + 40, balloon.y + 70]) {
+          const race = racing(level);
+          const [r] = race.racers;
+          Object.assign(r, {
+            x: balloon.x - RADIUS - 5, y, grounded: false, tilt: MAX_LEAN, item: item && { ...item },
+            vx: HOP_MAX * Math.sin(MAX_LEAN), vy: climbing * HOP_MAX * Math.cos(MAX_LEAN),
+          });
+          const inputs = [{ ...idle, use: item !== null }, idle, idle, idle];
+          // The jet fires on the first step, before the touch.
+          for (let i = 0; i < 10 && race.phase === 'racing'; i++) stepRace(race, inputs, DT);
+          const where = `${level.name}, y ${y}, vy ${climbing}`;
+          assert.equal(race.winner, 0, where);
+          assert.equal(r.item, null, where);
+          for (let i = 0; i < Math.round(2 / DT); i++) {
+            stepRace(race, all(idle), DT);
+            assert.equal(r.respawn, 0, where);
+          }
+          assert.ok(r.x > balloon.x - 2 * RADIUS && r.x < level.width - RADIUS, `${where}: x ${r.x}`);
+          assert.ok(r.grounded && r.y < level.height, `${where}: y ${r.y}`);
+        }
+      }
+    }
   });
 }

@@ -94,9 +94,13 @@ const DISC = paperPoly(blob(0, 0, 74, 74, 14), 80, 4);
 const GO_CARD = paperPoly(slab(-120, -56, 240, 112), 81, 4);
 const GO_TIME = 0.7; // seconds GO! stays up
 
+const NAME_CARD = paperPoly(slab(-140, -18, 280, 36), 83, 1.5);
+
 function drawCountdown(ctx, race) {
   const middle = { x: VIEW.w / 2, y: 190 };
   if (race.phase === 'countdown') {
+    drawPaper(ctx, place(NAME_CARD, { x: middle.x, y: 86 }), paper);
+    drawText(ctx, race.level.name.toUpperCase(), middle.x, 86, 20, soil, paper);
     const number = Math.max(1, Math.min(COUNTDOWN, Math.ceil(COUNTDOWN - race.time)));
     drawPaper(ctx, place(DISC, middle), jam);
     drawText(ctx, String(number), middle.x, middle.y, 88, paper, jam, 0.8);

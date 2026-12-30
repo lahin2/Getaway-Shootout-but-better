@@ -439,3 +439,25 @@ test('the losers stand on the ground on the match result', () => {
     }
   }
 });
+
+test('the countdown names the level, clear of the number and the racers', () => {
+  for (const level of LEVELS) {
+    const race = createRace(level);
+    const named = (phase, time) =>
+      shows(draw(Object.assign(race, { phase, time }), [0, 1]), level.name.toUpperCase(), 20);
+    assert.ok(!named('racing', 0.1));
+    assert.ok(!named('racing', 5));
+    assert.ok(!named('roundOver', 5));
+    assert.ok(named('countdown', 1), level.name);
+
+    const shapes = draw(race, [0, 1]);
+    const width = s => bounds(s).right - bounds(s).left;
+    const disc = bounds(shapes.find(s => s.color === JAM && s.points.length === 14 && width(s) > 130));
+    const sign = bounds(shapes.find(s =>
+      s.color === PAPER && width(s) > 200 && width(s) < 400 && bounds(s).left < 480 && bounds(s).right > 480));
+    const scoreCards = 60;
+    const heads = Math.min(...race.racers.map(r => onScreen(cameraFor(race, [0, 1]), r).y)) + RADIUS - 92 - 34;
+    assert.ok(sign.top > scoreCards && sign.bottom + 5 < disc.top, `${sign.top} to ${sign.bottom}`);
+    assert.ok(disc.top < heads && sign.bottom + 5 < heads);
+  }
+});

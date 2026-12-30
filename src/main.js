@@ -176,6 +176,7 @@ function fitCanvas() {
 let last = performance.now();
 
 function frame(now) {
+  requestAnimationFrame(frame); // first, so an error costs one frame and not the game
   const elapsed = Math.max(0, now - last) / 1000;
   last = now;
   state.age += elapsed;
@@ -186,7 +187,6 @@ function frame(now) {
   fitCanvas();
   ctx.setTransform(canvas.width / VIEW.w, 0, 0, canvas.height / VIEW.h, 0, 0);
   drawScreen(ctx, state);
-  requestAnimationFrame(frame);
 }
 
 requestAnimationFrame(frame);

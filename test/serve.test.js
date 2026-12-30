@@ -1,8 +1,10 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { request } from 'node:http';
+import { spawn } from 'node:child_process';
+import { createServer, request } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { createGameServer, HOST } from '../serve.js';
+import { fileURLToPath } from 'node:url';
+import { createGameServer, HOST, PORT } from '../serve.js';
 
 let server;
 before(async () => {
@@ -61,5 +63,23 @@ test('only GET and HEAD are allowed', async () => {
     const res = await ask('/', method);
     assert.equal(res.status, 405, method);
     assert.equal(res.headers.allow, 'GET, HEAD');
+  }
+});
+
+test('npm start says so in one line when the port is taken', async () => {
+  const squatter = createServer();
+  await new Promise((done, fail) => {
+    squatter.once('error', error => (error.code === 'EADDRINUSE' ? done() : fail(error))); // taken already
+    squatter.listen(PORT, HOST, done);
+  });
+  try {
+    const child = spawn(process.execPath, [fileURLToPath(new URL('../serve.js', import.meta.url))]);
+    let output = '';
+    for (const stream of [child.stdout, child.stderr]) stream.on('data', data => { output += data; });
+    const code = await new Promise(done => child.on('close', done));
+    assert.ok(code > 0, `exit code ${code}`);
+    assert.match(output, /^[^\n]*\b8080\b[^\n]*in use[^\n]*\.\n$/);
+  } finally {
+    squatter.close();
   }
 });
